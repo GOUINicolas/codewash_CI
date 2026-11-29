@@ -17,11 +17,15 @@ import PhantomEvent from './components/PhantomEvent';
 import AchievementToast from './components/ui/AchievementToast';
 
 // Utils & Constants
-import { getRandomMob, getRandomFriendlyMob, getRandomMiniboss, getRandomBoss, getMobForSkill, getEncounterType, generateMathProblem, getReadingWord, getWordForDifficulty, calculateDamage, calculateMobHealth, calculateXPReward, calculateXPToLevel } from './utils/gameUtils';
-import { getRandomAura } from './utils/mobDisplayUtils';
+import { getMobForSkill, getEncounterType } from './utils/gameUtils';
 import { random } from './utils/random';
 import { todayISO } from './utils/clock';
 import { storage } from './services/storage';
+import {
+    generateChallenge, getBattleDifficulty, getAuraForSkill as getBattleAura, getUnlockedBadges, getCarouselItems,
+    withDifficulty, healBoss, applyDeathPenalty, applyParentPrivileges, incrementStat, recordDefeat,
+    computeHit, resolveHit, PLAYER_MAX_HEALTH
+} from './game/battle';
 import { skillsFromSave, themeFromSave, statsFromSave, summarizeLevels, profileSummaryFromSave } from './utils/saveData';
 import { 
     BASE_ASSETS, THEME_CONFIG, SKILL_DATA, 
@@ -34,8 +38,7 @@ import {
     playMobHurt, playMobDeath, playAchievement
 } from './utils/soundManager';
 import { 
-    getNewlyUnlockedAchievements, getNewTierAchievements,
-    addUniqueToArray, isAchievementUnlocked
+    getNewlyUnlockedAchievements, getNewTierAchievements, isAchievementUnlocked
 } from './utils/achievementUtils';
 
 // Parent verification privilege constants
@@ -117,27 +120,7 @@ const App = () => {
     }, [selectedBorder, borderColor, currentProfile]);
     
     // Calculate unlocked borders based on earned badges (memoized)
-    const unlockedBorders = React.useMemo(() => {
-        const unlockedBadges = new Set();
-        // Tier to badge name mapping
-        const tierToBadge = ['Wood', 'Stone', 'Gold', 'Iron', 'Emerald', 'Diamond', 'Netherite', 'Obsidian'];
-        
-        Object.values(skills).forEach(skill => {
-            if (skill.earnedBadges && Array.isArray(skill.earnedBadges)) {
-                skill.earnedBadges.forEach(tier => {
-                    // Convert tier number to badge name (tier 1 = Wood = index 0)
-                    if (tier >= 1 && tier <= 8) {
-                        unlockedBadges.add(tierToBadge[tier - 1]);
-                    }
-                });
-            }
-            // Check for Star badge (level 180+) - this is awarded separately
-            if (skill.level >= 180) {
-                unlockedBadges.add('Star');
-            }
-        });
-        return Array.from(unlockedBadges);
-    }, [skills]);
+    const unlockedBorders = React.useMemo(() => getUnlockedBadges(skills), [skills]);
     
     // Calculate unlocked achievements (memoized)
     const unlockedAchievements = React.useMemo(() => {
@@ -202,39 +185,6 @@ const App = () => {
         playClick();
     };
 
-    const generateChallenge = (type, diff) => {
-        // Math: Use difficulty-based problem generation
-        if (type === 'math') {
-            return generateMathProblem(diff);
-        }
-        // Patterns: Simon Says - no challenge data needed, handled in SkillCard
-        if (type === 'patterns') {
-            return { type: 'patterns', question: "Simon Says!", answer: "WIN" };
-        }
-        // Reading: Use difficulty-based word selection
-        if (type === 'reading') {
-            const word = getReadingWord(diff);
-            return { type, question: word, answer: word };
-        }
-        // Writing: Use difficulty-based word selection from comprehensive index
-        if (type === 'writing') {
-            const wordData = getWordForDifficulty(diff);
-            // Use displayName in uppercase for the answer (handles multi-word items with spaces)
-            const answer = wordData.displayName.toUpperCase();
-            return { 
-                type, 
-                question: "Spell it!", 
-                answer, 
-                images: [wordData.image],
-                displayName: wordData.displayName
-            };
-        }
-        // Memory: No specific challenge data, handled in SkillCard
-        if (type === 'memory') return { type: 'memory', question: "Find Pairs!", answer: "WIN" };
-        // Cleaning: Manual task
-        return { type: 'manual', question: "Task Complete?", answer: "yes" };
-    };
-
     // Regenerate challenge when difficulty or level changes during active battle
     // This fixes the issue where challenges use stale difficulty after leveling up
     // Removed problematic useEffect that was causing infinite loop
@@ -273,16 +223,7 @@ const App = () => {
                 
                 // Boss fights: heal the boss instead of damaging the player
                 if (encounterType === 'boss') {
-                    setSkills(prev => {
-                        const current = prev[battlingSkillId];
-                        return {
-                            ...prev,
-                            [battlingSkillId]: {
-                                ...current,
-                                mobHealth: current.mobMaxHealth // Fully heal the boss
-                            }
-                        };
-                    });
+                    setSkills(prev => ({ ...prev, [battlingSkillId]: healBoss(prev[battlingSkillId]) }));
                     
                     // Trigger boss healing animation
                     setBossHealing(battlingSkillId);
@@ -304,10 +245,7 @@ const App = () => {
                     
                     // Track death in stats
                     setStats(prevStats => {
-                        const newStats = {
-                            ...prevStats,
-                            totalDeaths: (prevStats.totalDeaths || 0) + 1
-                        };
+                        const newStats = incrementStat(prevStats, 'totalDeaths');
                         
                         // Check achievements after death
                         setTimeout(() => {
@@ -319,20 +257,7 @@ const App = () => {
                     
                     // Reduce player level by 1 for the active skill (minimum level 1)
                     if (battlingSkillId) {
-                        setSkills(prev => {
-                            const current = prev[battlingSkillId];
-                            const newLevel = Math.max(1, current.level - 1);
-                            const currentDiff = current.difficulty || 1;
-                            return {
-                                ...prev,
-                                [battlingSkillId]: {
-                                    ...current,
-                                    level: newLevel,
-                                    lostLevel: current.level > 1, // Only true if we actually lost a level
-                                    recoveryDifficulty: Math.max(1, currentDiff - 1)
-                                }
-                            };
-                        });
+                        setSkills(prev => ({ ...prev, [battlingSkillId]: applyDeathPenalty(prev[battlingSkillId]) }));
                     }
                     
                     // End battle after short delay
@@ -341,7 +266,7 @@ const App = () => {
                         setShowDeathOverlay(false);
                     }, 2000);
                     
-                    return 10; // Heal to full health
+                    return PLAYER_MAX_HEALTH; // Heal to full health
                 }
                 // Player takes damage but doesn't die - play fail sound
                 playFail();
@@ -354,261 +279,46 @@ const App = () => {
         const skillConfig = SKILL_DATA.find(s => s.id === skillId);
         const currentSkillState = skills[skillId];
         const skillDifficulty = currentSkillState.difficulty || 1;
-        const playerLevel = currentSkillState.level;
-        const currentMobName = currentSkillState.currentMob;
-        
-        // Calculate damage using new RPG formulas
-        const damage = calculateDamage(playerLevel, skillDifficulty);
-        
-        // Get encounter type for current level
-        const encounterType = getEncounterType(playerLevel);
-        
-        // Cleaning/memory/miniboss are defeated in single hit
-        const isMiniboss = encounterType === 'miniboss' && skillConfig.id !== 'cleaning';
-        const isInstantDefeat = skillConfig.id === 'cleaning' || skillConfig.id === 'memory' || isMiniboss;
-        const actualDamage = isInstantDefeat ? currentSkillState.mobHealth : damage;
-        
-        // Determine if this hit will defeat the mob
-        const willDefeatMob = (currentSkillState.mobHealth - actualDamage) <= 0;
-        
+
+        // Damage, XP and level-up rules live in game/battle.js (DEBT-004)
+        const hit = computeHit(skillId, currentSkillState);
+
         // Show damage numbers and play sounds
         if (skillConfig.id !== 'memory') {
             const id = ++damageIdRef.current;
-            setDamageNumbers(prev => [...prev, { id, skillId, val: actualDamage, x: random() * 100 - 50, y: random() * 50 - 25 }]);
+            setDamageNumbers(prev => [...prev, { id, skillId, val: hit.actualDamage, x: random() * 100 - 50, y: random() * 50 - 25 }]);
             setTimeout(() => setDamageNumbers(prev => prev.filter(n => n.id !== id)), 800);
-            
-            // Play mob hurt or death sound based on if mob is defeated
-            if (willDefeatMob) {
-                playMobDeath(currentMobName);
+
+            if (hit.willDefeat) {
+                playMobDeath(currentSkillState.currentMob);
             } else {
-                playMobHurt(currentMobName);
+                playMobHurt(currentSkillState.currentMob);
             }
-            
-            // Play successful hit UI sound
             playSuccessfulHit();
         }
-        
-        setSkills(prev => {
-            const current = prev[skillId];
-            let newMobHealth = current.mobHealth - actualDamage;
-            let newLevel = current.level;
-            let newXp = current.xp;
-            let leveledUp = false;
-            let newMob = current.currentMob;
-            let newDifficulty = current.difficulty || 1;
-            let newBadges = [...(current.earnedBadges || [])];
-            let newMobMaxHealth = current.mobMaxHealth;
-            let newLostLevel = current.lostLevel;
-            let newRecoveryDifficulty = current.recoveryDifficulty;
-            let newMemoryMob = current.memoryMob;
-            let newPatternMob = current.patternMob;
-            let newMiniboss = current.currentMiniboss;
-            let newBoss = current.currentBoss;
-            let newReadingMob = current.readingMob;
-            let newMathMob = current.mathMob;
-            let newWritingMob = current.writingMob;
-            let newReadingMobAura = current.readingMobAura;
-            let newMathMobAura = current.mathMobAura;
-            let newWritingMobAura = current.writingMobAura;
-            let newPatternMobAura = current.patternMobAura;
-            let newMinibossAura = current.currentMinibossAura;
-            let newBossAura = current.currentBossAura;
-            
-            // Calculate XP reward for this hit
-            // Total XP is split evenly among all hits required to defeat the mob
-            const totalXPReward = calculateXPReward(skillDifficulty, playerLevel);
-            // For instant-defeat mobs (miniboss, cleaning, memory), actualDamage = full health, so hitsToKill = 1
-            // For regular mobs, actualDamage = damage, so hitsToKill = mobMaxHealth / damage
-            const effectiveDamage = isInstantDefeat ? current.mobMaxHealth : damage;
-            const hitsToKill = Math.ceil(current.mobMaxHealth / effectiveDamage);
-            const xpPerHit = Math.floor(totalXPReward / hitsToKill);
-            
-            // If this hit doesn't defeat the mob, award partial XP
-            // If this hit defeats the mob, award any remaining XP (to account for rounding)
-            const willDefeatMobInUpdate = newMobHealth <= 0;
-            if (!willDefeatMobInUpdate) {
-                // Award partial XP for non-killing hit
-                newXp += xpPerHit;
-            }
-            
-            // Mob defeated!
-            if (newMobHealth <= 0) {
-                // Calculate remaining XP to award (total - already awarded)
-                const hitsDealt = Math.ceil((current.mobMaxHealth - current.mobHealth) / effectiveDamage);
-                const xpAlreadyAwarded = hitsDealt * xpPerHit;
-                const remainingXP = totalXPReward - xpAlreadyAwarded;
-                newXp += remainingXP;
-                
-                // Track stats for mob defeat
-                const encounterType = getEncounterType(current.level);
-                setStats(prevStats => {
-                    const newStats = { ...prevStats };
-                    
-                    // Increment battle session counter
-                    newStats.battlesThisSession = (newStats.battlesThisSession || 0) + 1;
-                    
-                    if (encounterType === 'boss') {
-                        // Boss defeated
-                        newStats.totalBossesDefeated = (newStats.totalBossesDefeated || 0) + 1;
-                        newStats.uniqueBossesDefeated = addUniqueToArray(
-                            newStats.uniqueBossesDefeated || [], 
-                            current.currentBoss
-                        );
-                    } else if (encounterType === 'miniboss') {
-                        // Miniboss defeated
-                        newStats.totalMinibossesDefeated = (newStats.totalMinibossesDefeated || 0) + 1;
-                        newStats.uniqueMinibossesDefeated = addUniqueToArray(
-                            newStats.uniqueMinibossesDefeated || [],
-                            current.currentMiniboss
-                        );
-                    } else {
-                        // Regular mob defeated
-                        newStats.totalMobsDefeated = (newStats.totalMobsDefeated || 0) + 1;
-                        newStats.uniqueMobsDefeated = addUniqueToArray(
-                            newStats.uniqueMobsDefeated || [],
-                            current.currentMob
-                        );
-                    }
-                    
-                    // Check achievements after stats update
-                    setTimeout(() => {
-                        checkAchievements(prevStats, newStats, prev, { ...prev, [skillId]: { ...current, level: newLevel } });
-                    }, 100);
-                    
-                    return newStats;
-                });
-                
-                // Update stable mobs for memory and patterns skills on completion
-                if (skillConfig.id === 'memory') {
-                    newMemoryMob = getRandomFriendlyMob();
-                }
-                if (skillConfig.id === 'patterns') {
-                    newPatternMob = getRandomMob(current.currentMob);
-                    newPatternMobAura = getRandomAura();
-                }
-                
-                // Update stable mobs for combat skills on completion
-                const combatSkillMobUpdates = {
-                    'reading': () => { 
-                        newReadingMob = getRandomMob(current.readingMob);
-                        newReadingMobAura = getRandomAura();
-                    },
-                    'math': () => { 
-                        newMathMob = getRandomMob(current.mathMob);
-                        newMathMobAura = getRandomAura();
-                    },
-                    'writing': () => { 
-                        newWritingMob = getRandomMob(current.writingMob);
-                        newWritingMobAura = getRandomAura();
-                    }
-                };
-                
-                if (combatSkillMobUpdates[skillConfig.id]) {
-                    combatSkillMobUpdates[skillConfig.id]();
-                }
-                
-                // Update miniboss when defeating a miniboss encounter
-                if (getEncounterType(current.level) === 'miniboss') {
-                    newMiniboss = getRandomMiniboss();
-                    newMinibossAura = getRandomAura();
-                }
-                
-                // Update boss when defeating a boss encounter
-                if (getEncounterType(current.level) === 'boss') {
-                    newBoss = getRandomBoss();
-                    newBossAura = getRandomAura();
-                }
-                
-                // Check for level restoration first
-                if (newLostLevel) {
-                    newLevel += 1;
-                    newLostLevel = false;
-                    newRecoveryDifficulty = null;
-                    setShowLevelRestored(true);
-                    setTimeout(() => setShowLevelRestored(false), 2000);
-                    playNotification();
-                }
-                
-                // Process level ups - use difficulty-scaled XP requirement
-                const xpToLevel = calculateXPToLevel(newDifficulty, newLevel);
-                if (newXp >= xpToLevel) {
-                    const levelsGained = Math.floor(newXp / xpToLevel);
-                    const oldLevel = newLevel;
-                    newLevel += levelsGained;
-                    newXp = newXp % xpToLevel;
-                    leveledUp = true;
-                    
-                    // Check if we just defeated a boss (leaving a boss level)
-                    // Badge/difficulty increment happens when crossing FROM a boss level (e.g., 20->21)
-                    // not when arriving AT a boss level (e.g., 19->20)
-                    // Cleaning is exempt from difficulty auto-increment
-                    if (skillConfig.id !== 'cleaning') {
-                        for (let lvl = oldLevel; lvl < newLevel; lvl++) {
-                            if (lvl % 20 === 0 && lvl > 0) {
-                                // Boss at level lvl was just defeated - increment difficulty (max 7)
-                                const newTier = Math.floor(lvl / 20);
-                                if (newDifficulty < 7) {
-                                    newDifficulty++;
-                                }
-                                // Award badge for this tier if not already earned
-                                if (!newBadges.includes(newTier) && newTier <= 7) {
-                                    newBadges.push(newTier);
-                                    // Show badge notification for defeating the boss
-                                    setLootBox({ level: lvl, skillName: skillConfig.fantasyName, item: "New Rank!", img: BASE_ASSETS.badges.Wood });
-                                    playNotification();
-                                }
-                            }
-                        }
-                    }
-                    
-                    // Get new mob if not at boss level
-                    if (newLevel % 20 !== 0 && (newLevel - 1) % 20 !== 0) {
-                        newMob = getRandomMob(current.currentMob);
-                    }
-                    
-                    if (leveledUp) {
-                        playLevelUp();
-                    }
-                }
-                
-                // Spawn new mob with fresh health
-                newMobMaxHealth = calculateMobHealth(newDifficulty);
-                newMobHealth = newMobMaxHealth;
-                if (newLevel % 20 !== 0) {
-                    newMob = getRandomMob(current.currentMob);
-                }
-            }
-            
-            return {
-                ...prev,
-                [skillId]: {
-                    ...current,
-                    level: newLevel,
-                    xp: newXp,
-                    currentMob: newMob,
-                    difficulty: newDifficulty,
-                    earnedBadges: newBadges,
-                    mobHealth: newMobHealth,
-                    mobMaxHealth: newMobMaxHealth,
-                    lostLevel: newLostLevel,
-                    recoveryDifficulty: newRecoveryDifficulty,
-                    memoryMob: newMemoryMob,
-                    patternMob: newPatternMob,
-                    currentMiniboss: newMiniboss,
-                    currentBoss: newBoss,
-                    readingMob: newReadingMob,
-                    mathMob: newMathMob,
-                    writingMob: newWritingMob,
-                    readingMobAura: newReadingMobAura,
-                    mathMobAura: newMathMobAura,
-                    writingMobAura: newWritingMobAura,
-                    patternMobAura: newPatternMobAura,
-                    currentMinibossAura: newMinibossAura,
-                    currentBossAura: newBossAura
-                }
-            };
+
+        const { skill: nextSkill, events } = resolveHit(skillId, currentSkillState, hit);
+        setSkills(prev => ({ ...prev, [skillId]: nextSkill }));
+
+        if (events.defeated) {
+            const newSkills = { ...skills, [skillId]: nextSkill };
+            setStats(prevStats => {
+                const newStats = recordDefeat(prevStats, events.encounterType, currentSkillState);
+                setTimeout(() => checkAchievements(prevStats, newStats, skills, newSkills), 100);
+                return newStats;
+            });
+        }
+        if (events.levelRestored) {
+            setShowLevelRestored(true);
+            setTimeout(() => setShowLevelRestored(false), 2000);
+            playNotification();
+        }
+        events.badgeLevels.forEach(level => {
+            setLootBox({ level, skillName: skillConfig.fantasyName, item: "New Rank!", img: BASE_ASSETS.badges.Wood });
+            playNotification();
         });
-        
+        if (events.leveledUp) playLevelUp();
+
         // Generate next challenge for continuous gameplay
         if (skillConfig.hasChallenge && skillConfig.id !== 'memory') {
             // Use the stored battle difficulty for consistent challenge generation throughout the battle
@@ -627,19 +337,7 @@ const App = () => {
 
     // Helper function to set difficulty for a specific skill
     const setSkillDifficulty = (skillId, newDiff) => {
-        setSkills(prev => {
-            const current = prev[skillId];
-            const newMobMaxHealth = calculateMobHealth(newDiff);
-            return {
-                ...prev,
-                [skillId]: {
-                    ...current,
-                    difficulty: newDiff,
-                    mobHealth: newMobMaxHealth,
-                    mobMaxHealth: newMobMaxHealth
-                }
-            };
-        });
+        setSkills(prev => ({ ...prev, [skillId]: withDifficulty(prev[skillId], newDiff) }));
     };
     
     // Wrapper for setActiveTheme to track theme changes
@@ -647,10 +345,7 @@ const App = () => {
         if (newTheme !== activeTheme) {
             setActiveTheme(newTheme);
             setStats(prevStats => {
-                const newStats = {
-                    ...prevStats,
-                    themeChanges: (prevStats.themeChanges || 0) + 1
-                };
+                const newStats = incrementStat(prevStats, 'themeChanges');
                 
                 // Check achievements
                 setTimeout(() => {
@@ -667,10 +362,7 @@ const App = () => {
         if (newBorder !== selectedBorder) {
             setSelectedBorder(newBorder);
             setStats(prevStats => {
-                const newStats = {
-                    ...prevStats,
-                    borderChanges: (prevStats.borderChanges || 0) + 1
-                };
+                const newStats = incrementStat(prevStats, 'borderChanges');
                 
                 // Check achievements
                 setTimeout(() => {
@@ -717,14 +409,8 @@ const App = () => {
         const skill = SKILL_DATA.find(s => s.id === id); 
         setBattlingSkillId(id);
         // Use the skill's current difficulty setting
-        const currentDiff = skills[id].difficulty || 1;
-        const playerLevel = skills[id].level;
-        
         // For miniboss encounters, use difficulty+1 for content (capped at 7)
-        const encounterType = getEncounterType(playerLevel);
-        const challengeDiff = encounterType === 'miniboss' 
-            ? Math.min(7, currentDiff + 1) 
-            : currentDiff;
+        const challengeDiff = getBattleDifficulty(skills[id].level, skills[id].difficulty || 1);
         
         // Store the battle's challenge difficulty so it remains consistent throughout the battle
         setBattleDifficulty(challengeDiff);
@@ -761,21 +447,11 @@ const App = () => {
         
         if (verified && profileId === currentProfile) {
             // When parent verification passes, apply parent privileges to all skills
-            setSkills(prev => {
-                const updated = {};
-                Object.keys(prev).forEach(skillId => {
-                    const current = prev[skillId];
-                    updated[skillId] = {
-                        ...current,
-                        level: PARENT_PRIVILEGE_LEVEL,
-                        difficulty: PARENT_PRIVILEGE_DIFFICULTY,
-                        earnedBadges: [...PARENT_PRIVILEGE_BADGES],
-                        mobHealth: calculateMobHealth(PARENT_PRIVILEGE_DIFFICULTY, PARENT_PRIVILEGE_LEVEL),
-                        mobMaxHealth: calculateMobHealth(PARENT_PRIVILEGE_DIFFICULTY, PARENT_PRIVILEGE_LEVEL)
-                    };
-                });
-                return updated;
-            });
+            setSkills(prev => applyParentPrivileges(prev, {
+                level: PARENT_PRIVILEGE_LEVEL,
+                difficulty: PARENT_PRIVILEGE_DIFFICULTY,
+                badges: PARENT_PRIVILEGE_BADGES,
+            }));
             
             // Force a re-render to ensure UI immediately reflects the new levels
             setTimeout(() => {
@@ -935,17 +611,7 @@ const App = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []); // Run once on mount, guarded by loginTrackedRef
     
-    const getVisibleItems = () => {
-        const items = [];
-        // Generate 7 items: 5 visible cards (offsets -2 to +2) + 2 hidden positions (±3) for smooth entry/exit animation
-        for (let i = -3; i <= 3; i++) {
-            let idx = selectedIndex + i;
-            let dataIndex = idx % SKILL_DATA.length;
-            if (dataIndex < 0) dataIndex += SKILL_DATA.length;
-            items.push({ ...SKILL_DATA[dataIndex], offset: i, key: idx });
-        }
-        return items;
-    };
+    const getVisibleItems = () => getCarouselItems(selectedIndex, SKILL_DATA);
     const currentThemeData = THEME_CONFIG[activeTheme] || THEME_CONFIG.minecraft;
     const containerStyle = { ...currentThemeData.style, fontFamily: '"VT323", monospace' };
 
@@ -982,33 +648,8 @@ const App = () => {
         }
     };
 
-    // Helper to get the aura for the current mob encounter
-    const getAuraForSkill = (skillConfig, userSkill) => {
-        // Memory and Cleaning don't use auras
-        if (skillConfig.id === 'memory' || skillConfig.id === 'cleaning') {
-            return null;
-        }
-        
-        const encounterType = getEncounterType(userSkill.level);
-        
-        if (encounterType === 'boss') {
-            return userSkill.currentBossAura;
-        }
-        
-        if (encounterType === 'miniboss') {
-            return userSkill.currentMinibossAura;
-        }
-        
-        // Combat skills have their own auras
-        const combatSkillAuras = {
-            'reading': userSkill.readingMobAura,
-            'math': userSkill.mathMobAura,
-            'writing': userSkill.writingMobAura,
-            'patterns': userSkill.patternMobAura
-        };
-        
-        return combatSkillAuras[skillConfig.id] || null;
-    };
+    // Aura for the current mob encounter
+    const getAuraForSkill = (skillConfig, userSkill) => getBattleAura(skillConfig.id, userSkill);
 
     return (
         <div className="min-h-screen overflow-hidden relative flex flex-col bg-cover bg-center bg-no-repeat font-sans text-stone-100" style={containerStyle}>

@@ -133,7 +133,7 @@ Other measures taken with `grep`:
 | DEBT-001 | repo root, `package-lock.json`, `README.md` | Setup is undocumented and fragile (see details) | 3 | 3 × 5 = 15 | S | P0 | Done |
 | DEBT-002 | whole repo | No tests, no coverage, no safety net | 5 | 5 × 5 = 25 | M | P0 | Done |
 | DEBT-003 | `.github/workflows/build-exe.yml` | CI only builds the `.exe`: no lint, tests, coverage or static analysis, and it releases on every push to `main` | 4 | 4 × 5 = 20 | M | P0 | Open |
-| DEBT-004 | `App.jsx` (whole file) | God component: game logic, persistence, audio, speech and UI mixed (1,492 lines, about 31 `useState`) | 4 | 4 × 5 = 20 | L | P1 | Open |
+| DEBT-004 | `App.jsx` (whole file) | God component: game logic, persistence, audio, speech and UI mixed (1,492 lines, about 31 `useState`) | 4 | 4 × 5 = 20 | L | P1 | Done |
 | DEBT-005 | `SkillCard.jsx` | Six mini-games in one file with 600+ character inline handlers (math, writing) | 4 | 4 × 4 = 16 | L | P1 | Open |
 | DEBT-006 | `App.jsx` (`loadSkills`, lines 49 to 240), `PhantomEvent.jsx` | Persistence is ad hoc: about 29 raw `localStorage` calls, many keys, repeated migration code (`heroSkills_v23`), parsing errors only logged | 5 | 5 × 3 = 15 | M | P1 | Done |
 | DEBT-007 | `gameUtils.js`, `SkillCard.jsx`, `App.jsx` | Non-deterministic code: 34 `Math.random`, `Date.now`, and 28 `setTimeout` calls are not injectable, so tests would be flaky | 4 | 4 × 5 = 20 | M | P1 | Done |
@@ -233,6 +233,29 @@ Other measures taken with `grep`:
   into profile 1 and gets migrated; a corrupted profile-names entry resets to
   defaults.
 
+### DEBT-004: God component
+
+- **Resolution (first pass):**
+  1. `game/battle.js` holds the game rules that were inlined in `App.jsx`
+     handlers: damage and instant defeats (`computeHit`), XP split, mob
+     defeat, level restore, level-ups, boss badges and difficulty
+     (`resolveHit`), death penalty, boss heal, parent privileges, stats
+     updates (`recordDefeat`, `incrementStat`), challenge generation,
+     carousel window, auras and unlocked badges.
+  2. These functions are pure: they return the new state plus `events`
+     (`defeated`, `leveledUp`, `levelRestored`, `badgeLevels`), and
+     `App.jsx` maps events to sounds, toasts and animations. The 200-line
+     `setSkills` updater with 20 `let` variables is gone.
+  3. Side effects (`setStats`, sounds, loot box) no longer run inside a
+     React state updater, which React may call twice in StrictMode.
+  4. Random draws keep their original order, so seeded runs are unchanged.
+- **Result:** `App.jsx` 1,492 → 942 lines (with DEBT-006). 39 new tests,
+  `battle.js` 100% lines covered. Checked in the browser: a full fight
+  levels up, re-rolls the mob and records the kill in stats.
+- **Residual debt:** speech recognition (DEBT-008, Nicolas) and UI state
+  (carousel drag, overlays) are still in `App.jsx`. Next step: move them to
+  hooks (`useSpeechRecognition`, `useCarousel`) once DEBT-008 lands.
+
 ---
 
 ## 4. Risk matrix
@@ -288,7 +311,7 @@ before/after numbers in section 7.
 | DEBT-001 | Benoit | Nicolas | #2 | | 'DEBT-01_adjustments' | Open |
 | DEBT-002 | Benoit | Nicolas | | | `DEBT-02_Safety-Net` | Done |
 | DEBT-003 | Nicolas | Benoit | | | | Open |
-| DEBT-004 | Benoit | Nicolas | | | | Open |
+| DEBT-004 | Benoit | Nicolas | | | `DEBT-04_Split-App` | Done |
 | DEBT-005 | Nicolas | Benoit | | | | Open |
 | DEBT-006 | Benoit | Nicolas | | | `DEBT-06_Storage` | Done |
 | DEBT-007 | Benoit | Nicolas | | | `DEBT-07_Inject-Random` | Done |
@@ -341,6 +364,7 @@ New Game+ (New Game+ requires New Game). This is a **proposal**, not a decision.
 | 2026-11-29 | DEBT-002 closed: Vitest suite (characterization tests for gameUtils, achievementUtils, mobDisplayUtils, soundManager), coverage thresholds, npm test scripts, README Tests section | Benoit |
 | 2026-11-29 | DEBT-007 closed: injectable random source (utils/random.js) and clock (utils/clock.js), phantom delay extracted to phantomUtils, zero direct Math.random/Date.now left in game code | Benoit |
 | 2026-11-29 | DEBT-006 closed: services/storage.js owns every localStorage key, utils/saveData.js holds save defaults and migration; corrupted saves fall back to defaults instead of crashing | Benoit |
+| 2026-11-29 | DEBT-004 closed: battle, progression and stats rules extracted to game/battle.js (pure, 100% lines covered); App.jsx 1,302 -> 942 lines | Benoit |
 | | | |
 
 ### Before / after metrics (to complete)
@@ -348,7 +372,7 @@ New Game+ (New Game+ requires New Game). This is a **proposal**, not a decision.
 | Metric | Baseline | After phase 1 | After phase 2 | After phase 4 | Final |
 |---|---|---|---|---|---|
 | Test coverage | 0% | 97.7% lines on the 4 tested utils (0% on components) | | | |
-| `App.jsx` lines | 1,492 | 1,492 | 1,302 (after DEBT-006) | | |
+| `App.jsx` lines | 1,492 | 1,492 | 942 (after DEBT-006 and DEBT-004) | | |
 | `SkillCard.jsx` lines | 778 | | | | |
 | Max cyclomatic complexity | TBD | | | | |
 | Duplicated lines (%) | TBD | | | | |
