@@ -62,8 +62,7 @@ const SKILL_MOB_FIELDS = [
 // Skills that do not use the miniboss/boss encounter system
 const NO_ENCOUNTER_SKILLS = ['cleaning', 'memory'];
 
-/** Fill in the fields an older save of one skill may be missing. Mutates `skill`. */
-export const migrateSkill = (key, skill) => {
+const migrateCoreFields = (skill) => {
     if (typeof skill.difficulty !== 'number') skill.difficulty = 1;
     if (!Array.isArray(skill.earnedBadges)) skill.earnedBadges = [];
     if (typeof skill.mobHealth !== 'number') {
@@ -73,17 +72,22 @@ export const migrateSkill = (key, skill) => {
     }
     if (typeof skill.lostLevel !== 'boolean') skill.lostLevel = false;
     if (skill.recoveryDifficulty === undefined) skill.recoveryDifficulty = null;
+};
 
+const migrateEncounterFields = (skill) => {
+    if (!skill.currentMiniboss) skill.currentMiniboss = getRandomMiniboss();
+    if (!skill.currentBoss) skill.currentBoss = getRandomBoss();
+    if (!skill.currentMinibossAura) skill.currentMinibossAura = getRandomAura();
+    if (!skill.currentBossAura) skill.currentBossAura = getRandomAura();
+};
+
+/** Fill in the fields an older save of one skill may be missing. Mutates `skill`. */
+export const migrateSkill = (key, skill) => {
+    migrateCoreFields(skill);
     SKILL_MOB_FIELDS.forEach(([skillId, field, generate]) => {
         if (key === skillId && !skill[field]) skill[field] = generate();
     });
-
-    if (!NO_ENCOUNTER_SKILLS.includes(key)) {
-        if (!skill.currentMiniboss) skill.currentMiniboss = getRandomMiniboss();
-        if (!skill.currentBoss) skill.currentBoss = getRandomBoss();
-        if (!skill.currentMinibossAura) skill.currentMinibossAura = getRandomAura();
-        if (!skill.currentBossAura) skill.currentBossAura = getRandomAura();
-    }
+    if (!NO_ENCOUNTER_SKILLS.includes(key)) migrateEncounterFields(skill);
     return skill;
 };
 
