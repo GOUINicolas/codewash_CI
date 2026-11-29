@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { logger } from './logger';
 import {
   createMemoryBackend,
   createStorage,
@@ -62,11 +63,20 @@ describe('low level helpers', () => {
     expect(onError).toHaveBeenCalledTimes(4);
   });
 
-  it('uses console.warn when no onError is given', () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  it('reports to the shared logger (with a player message) when no onError is given', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const listener = vi.fn();
+    const unsubscribe = logger.subscribe(listener);
     createStorage(createMemoryBackend({ k: '{' })).getJSON('k', null);
-    expect(warn).toHaveBeenCalledOnce();
-    warn.mockRestore();
+    createStorage({ setItem: () => { throw new Error('quota'); } }).setRaw('k', 1);
+    createStorage({ getItem: () => { throw new Error('denied'); } }).getRaw('k');
+    expect(error).toHaveBeenCalledTimes(3);
+    expect(listener.mock.calls.map((c) => c[0].userMessage)).toEqual([
+      'Some saved data was damaged and has been reset.',
+      'Your progress could not be saved. Check that storage is not full or disabled.',
+    ]);
+    unsubscribe();
+    error.mockRestore();
   });
 });
 
@@ -156,5 +166,21 @@ describe('cosmetics and phantom', () => {
     expect(storage.readPhantomLastSpawn()).toBe(0);
     storage.writePhantomLastSpawn(123456);
     expect(storage.readPhantomLastSpawn()).toBe(123456);
+  });
+});
+
+describe('exportAll', () => {
+  it('returns every known key that has a value, and nothing else', () => {
+    const { storage } = setup({
+      heroSkills_v23_p1: '{}',
+      borderColor_p3: '#fff',
+      currentProfile_v1: '1',
+      unrelated: 'x',
+    });
+    expect(storage.exportAll()).toEqual({
+      heroSkills_v23_p1: '{}',
+      borderColor_p3: '#fff',
+      currentProfile_v1: '1',
+    });
   });
 });

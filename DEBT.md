@@ -110,7 +110,7 @@ Other measures taken with `grep`:
 | Lines over 200 characters in `App.jsx` and `SkillCard.jsx` | 29 |
 | `useState` calls (`App.jsx` / `SkillCard.jsx` / all `src`) | 31 / 16 / 60 |
 | `useEffect` calls (all `src`) | 18 |
-| `console.*` calls in `App.jsx` | 28 |
+| `console.*` calls in `App.jsx` | 28 (0 after DEBT-018) |
 | `public/assets/` total size | about 242 MB (sounds about 201 MB, items 18 MB, mobs 18 MB) |
 
 ### 2.2 Metrics still to capture
@@ -134,7 +134,7 @@ Other measures taken with `grep`:
 | DEBT-001 | repo root, `package-lock.json`, `README.md` | Setup is undocumented and fragile (see details) | 3 | 3 × 5 = 15 | S | P0 | Done |
 | DEBT-002 | whole repo | Resolved: characterization tests for the pure modules and a coverage gate; UI flows still untested (see DEBT-004) | 5 | 5 × 5 = 25 | M | P0 | Done |
 | DEBT-003 | `.github/workflows/codewash_CI.yaml`, `.github/workflows/build-exe.yml` | Quality checks now gate executable releases; first GitHub Actions run of the workflow-run gate is pending verification | 4 | 4 × 5 = 20 | M | P0 | In progress |
-| DEBT-004 | `App.jsx` (whole file) | Helpers and overlays have been extracted, but the app still combines state, game logic, persistence, audio, speech and UI | 4 | 4 × 5 = 20 | L | P1 | In progress |
+| DEBT-004 | `App.jsx` (whole file) | Resolved (first pass): game rules in game/battle.js; speech and UI state remain in App.jsx (DEBT-008) | 4 | 4 × 5 = 20 | L | P1 | Done |
 | DEBT-005 | `SkillCard.jsx`, `components/skills/minigames/` | Resolved: six minigames have dedicated components and Math/Writing answer handling is shared | 4 | 4 × 4 = 16 | L | P1 | Done |
 | DEBT-006 | `App.jsx`, `PhantomEvent.jsx` | Resolved: services/storage.js owns all keys and parsing, utils/saveData.js migrates old saves | 5 | 5 × 3 = 15 | M | P1 | Done |
 | DEBT-007 | `gameUtils.js`, `SkillCard.jsx`, `App.jsx` | Resolved: randomness and time go through utils/random.js and utils/clock.js | 4 | 4 × 5 = 20 | M | P1 | Done |
@@ -144,11 +144,11 @@ Other measures taken with `grep`:
 | DEBT-011 | `constants/gameData.jsx` | Themes only rename skills and bosses. Mobs, items, badges, sounds and mini-game images remain Minecraft-specific (`mobs: {}` for 3 of 4 themes). Hardcoded Minecraft names everywhere (`TNT`, `Netherite`, `Ender Dragon`...) | 3 | 3 × 5 = 15 | L | P2 | Open |
 | DEBT-012 | `constants/gameData.jsx`, `constants/assets.js` | Asset paths duplicated across two files, and `assets.js` contains placeholder paths that don't exist | 2 | 2 × 3 = 6 | S | P3 | Open |
 | DEBT-013 | `components/drawers/MenuDrawer_old.jsx` | Resolved: unreferenced duplicate drawer file was removed | 1 | 1 × 5 = 5 | S | P3 | Done |
-| DEBT-014 | `components/modals/BugReportModal.jsx` | Stub: shows a message and does nothing | 3 | 3 × 5 = 15 | M | P2 | Open |
+| DEBT-014 | `components/modals/BugReportModal.jsx` | Stub: shows a message and does nothing | 3 | 3 × 5 = 15 | M | P2 | Done |
 | DEBT-015 | `components/ui/GlobalStyles.jsx` | 1,302 lines of CSS inside JSX, mixed with Tailwind | 2 | 2 × 3 = 6 | M | P3 | Open |
 | DEBT-016 | `public/assets/` | 242 MB of assets (201 MB of sound) with no loading strategy. Likely cause of the sluggish startup (to verify) | 4 | 4 × 5 = 20 | M | P1 | Open |
 | DEBT-017 | `index.css`, `SkillCard.jsx`, `ProfileCard.jsx`, `App.jsx` | Runtime dependency on third-party hosts (Google Fonts, `transparenttextures.com`, `placehold.co`). Breaks offline and in the desktop app | 2 | 2 × 3 = 6 | S | P3 | Open |
-| DEBT-018 | `App.jsx` (about 28 `console.*` calls, `catch` blocks at lines 167 to 236, 990, 1077) | Errors are logged and swallowed: failures are silent for the player and impossible to report | 3 | 3 × 4 = 12 | M | P2 | Open |
+| DEBT-018 | `App.jsx` (about 28 `console.*` calls, `catch` blocks at lines 167 to 236, 990, 1077) | Errors are logged and swallowed: failures are silent for the player and impossible to report | 3 | 3 × 4 = 12 | M | P2 | Done |
 | DEBT-019 | `electron/main.cjs`, `package.json` | Desktop build is Windows-only with no way to check the packaged result in CI. Devtools disabled in production, which hides errors from support | 2 | 2 × 2 = 4 | S | P3 | Open |
 | DEBT-020 | `index.html`, `package.json` | Default `<title>eliott-rpg-game</title>`, references `/vite.svg`, package name `eliott-rpg-game`, version `0.0.0` | 1 | 1 × 5 = 5 | S | P3 | Open |
 
@@ -234,6 +234,72 @@ Other measures taken with `grep`:
   into profile 1 and gets migrated; a corrupted profile-names entry resets to
   defaults.
 
+### DEBT-004: God component
+
+- **Resolution (first pass):**
+  1. `game/battle.js` holds the game rules that were inlined in `App.jsx`
+     handlers: damage and instant defeats (`computeHit`), XP split, mob
+     defeat, level restore, level-ups, boss badges and difficulty
+     (`resolveHit`), death penalty, boss heal, parent privileges, stats
+     updates (`recordDefeat`, `incrementStat`), challenge generation,
+     carousel window, auras and unlocked badges.
+  2. These functions are pure: they return the new state plus `events`
+     (`defeated`, `leveledUp`, `levelRestored`, `badgeLevels`), and
+     `App.jsx` maps events to sounds, toasts and animations. The 200-line
+     `setSkills` updater with 20 `let` variables is gone.
+  3. Side effects (`setStats`, sounds, loot box) no longer run inside a
+     React state updater, which React may call twice in StrictMode.
+  4. Random draws keep their original order, so seeded runs are unchanged.
+- **Result:** `App.jsx` 1,492 → 935 lines (with DEBT-003 and DEBT-006). 39 new tests,
+  `battle.js` 100% lines covered. Checked in the browser: a full fight
+  levels up, re-rolls the mob and records the kill in stats.
+- **Residual debt:** speech recognition (DEBT-008, Nicolas) and UI state
+  (carousel drag, overlays) are still in `App.jsx`. Next step: move them to
+  hooks (`useSpeechRecognition`, `useCarousel`) once DEBT-008 lands.
+
+### DEBT-018: Errors logged and swallowed
+
+- **Resolution:**
+  1. `services/logger.js`: scoped logger (`logger.scope('Speech').warn(...)`)
+     replacing the 28 `console.*` calls of `App.jsx`. Debug output is only
+     printed in development. Every entry is kept in a 200-entry ring buffer
+     (`getEntries()`), which the bug report (DEBT-014) will attach.
+  2. Errors that matter to the player are logged with a user message and
+     shown by `components/ui/ErrorNotice.jsx`: microphone denied or broken,
+     speech not supported, fullscreen unavailable, progress not saved,
+     corrupted save reset. A notice raised during boot is replayed to the
+     first subscriber, so early storage errors are not lost.
+  3. `services/storage.js` reports through the logger by default.
+  4. `main.jsx` installs global `error` / `unhandledrejection` handlers and
+     wraps the app in `ErrorBoundary`: a render crash shows a reload screen
+     instead of a blank page.
+- **Checked:** in the browser, a corrupted `heroParentStatus_v1` now shows
+  "Some saved data was damaged and has been reset." and keeps progress.
+- **Metric:** `console.*` calls in `App.jsx`: 28 → 0.
+
+### DEBT-014: Bug report stub
+
+- **Resolution:** the bug button now opens a real form
+  (`components/modals/BugReportModal.jsx`). Details in
+  `CodeWashGame/docs/BUG_REPORTING.md`.
+  1. A report holds the description, steps, optional reply e-mail, the
+     logger's last 200 entries (DEBT-018), the save data
+     (`storage.exportAll()`), environment details and attached files
+     (screenshots, logs, save files; 5 files of 10 MB max).
+  2. The contact is configured with `VITE_BUG_REPORT_ENDPOINT` and
+     `VITE_BUG_REPORT_EMAIL` (`.env.example`). With an endpoint the report is
+     POSTed as `multipart/form-data`; otherwise, or if the server is
+     unreachable, the report is downloaded as JSON and an e-mail draft to the
+     contact is opened.
+  3. Reception is testable: `npm run bug-receiver` starts a local receiver
+     that stores each report in `bug-reports/<id>/`, and
+     `scripts/bug-report-receiver.test.js` posts a real report to it on every
+     test run.
+- **Checked:** in the browser, a report sent from the form was received and
+  stored by the local receiver, and the form showed the reference.
+- **Residual debt:** no in-game screenshot capture (the player attaches image
+  files); no production receiver is chosen yet (team decision, see 6.4).
+
 ---
 
 ## 4. Risk matrix
@@ -289,7 +355,7 @@ before/after numbers in section 7.
 | DEBT-001 | Benoit | Nicolas | #2 | | 'DEBT-01_adjustments' | Done |
 | DEBT-002 | Benoit | Nicolas | | | `DEBT-02_Safety-Net` | Done |
 | DEBT-003 | Nicolas | Benoit | | | | In progress |
-| DEBT-004 | Benoit | Nicolas | | | | In progress |
+| DEBT-004 | Benoit | Nicolas | | | `DEBT-04_Split-App` | Done |
 | DEBT-005 | Nicolas | Benoit | | | | Done |
 | DEBT-006 | Benoit | Nicolas | | | `DEBT-06_Storage` | Done |
 | DEBT-007 | Benoit | Nicolas | | | `DEBT-07_Inject-Random` | Done |
@@ -299,11 +365,11 @@ before/after numbers in section 7.
 | DEBT-011 | Nicolas | Benoit | | | | Open |
 | DEBT-012 | Nicolas | Benoit | | | | Open |
 | DEBT-013 | Nicolas | Benoit | | | | Done |
-| DEBT-014 | Benoit | Nicolas | | | | Open |
+| DEBT-014 | Benoit | Nicolas | | | `DEBT-14_Bug-Report` | Done |
 | DEBT-015 | Nicolas | Benoit | | | | Open |
 | DEBT-016 | Benoit | Nicolas | | | | Open |
 | DEBT-017 | Benoit | Nicolas | | | | Open |
-| DEBT-018 | Benoit | Nicolas | | | | Open |
+| DEBT-018 | Benoit | Nicolas | | | `DEBT-18_Silent-Errors` | Done |
 | DEBT-019 | Nicolas | Benoit | | | | Open |
 | DEBT-020 | Nicolas | Benoit | | | | Open |
 
@@ -327,6 +393,7 @@ New Game+ (New Game+ requires New Game). This is a **proposal**, not a decision.
 
 | Date | Question | Decision | Who |
 |---|---|---|---|
+| | Production bug report endpoint and contact e-mail (DEBT-014) | pending | Benoit, Nicolas |
 | | Final choice of the 4 missions | pending | Benoit, Nicolas |
 | | Test runner and CI tooling | Vitest, ESLint complexity rule, and jscpd are configured in CI; CI workflow run still pending verification | Benoit, Nicolas |
 | | Where the project lives in the repo (root vs subfolder) | pending | Benoit, Nicolas |
@@ -343,13 +410,16 @@ New Game+ (New Game+ requires New Game). This is a **proposal**, not a decision.
 | 2026-11-29 | DEBT-002 closed: characterization suite merged (gameUtils, achievementUtils, mobDisplayUtils, soundManager), coverage gate (90/90/90/80) enforced by vitest; gameUtils characterization tests restored after the DEBT-005 merge | Benoit |
 | 2026-11-29 | DEBT-007 closed: injectable random source and clock, including the new minigame components; no direct Math.random/Date.now left in game code | Benoit |
 | 2026-11-29 | DEBT-006 closed: services/storage.js owns every localStorage key, utils/saveData.js holds save defaults and migration (replaces the helpers extracted into App.jsx by DEBT-003); corrupted saves fall back to defaults | Benoit |
+| 2026-11-29 | DEBT-004 closed: battle, progression and stats rules moved to game/battle.js (pure, tested, side effects out of the state updater); replaces the untested helpers extracted into App.jsx | Benoit |
+| 2026-11-29 | DEBT-018 closed: services/logger.js replaces console.* (ring buffer for bug reports), ErrorNotice shows player-facing errors, ErrorBoundary and global handlers catch crashes | Benoit |
+| 2026-11-29 | DEBT-014 closed: working bug report (form, screenshots/files, logs, save, configurable endpoint + e-mail fallback, local receiver and end-to-end test) | Benoit |
 
 ### Before / after metrics (to complete)
 
 | Metric | Baseline | After phase 1 | After phase 2 | After phase 4 | Final |
 |---|---|---|---|---|---|
 | Test coverage | 0% | 97.7% lines on the 4 tested utils (0% on components) | | | |
-| `App.jsx` lines | 1,492 | 1,492 | 1,221 (after DEBT-005, DEBT-003 and DEBT-006) | | |
+| `App.jsx` lines | 1,492 | 1,492 | 935 (after DEBT-003, 006 and 004) | | |
 | `SkillCard.jsx` lines | 778 | | | | |
 | Max cyclomatic complexity | TBD | | | | |
 | Duplicated lines (%) | TBD | | | | |
