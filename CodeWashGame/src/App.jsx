@@ -21,6 +21,8 @@ import { getRandomMob, getRandomFriendlyMob, getRandomMiniboss, getRandomBoss, g
 import { getRandomAura } from './utils/mobDisplayUtils';
 import { random } from './utils/random';
 import { todayISO } from './utils/clock';
+import { storage } from './services/storage';
+import { skillsFromSave, themeFromSave, statsFromSave, summarizeLevels, profileSummaryFromSave } from './utils/saveData';
 import { 
     BASE_ASSETS, THEME_CONFIG, SKILL_DATA, 
     HOMOPHONES, DIFFICULTY_CONTENT, HOSTILE_MOBS, BOSS_MOBS, MINIBOSS_MOBS
@@ -32,7 +34,7 @@ import {
     playMobHurt, playMobDeath, playAchievement
 } from './utils/soundManager';
 import { 
-    getDefaultStats, getNewlyUnlockedAchievements, getNewTierAchievements,
+    getNewlyUnlockedAchievements, getNewTierAchievements,
     addUniqueToArray, isAchievementUnlocked
 } from './utils/achievementUtils';
 
@@ -49,196 +51,22 @@ const MIC_OFF_TEXT = "Mic Off";
 const BOSS_HEALING_ANIMATION_DURATION = 600;
 
 const App = () => {
-    const [currentProfile, setCurrentProfile] = useState(() => localStorage.getItem('currentProfile_v1') ? parseInt(localStorage.getItem('currentProfile_v1')) : 1);
-    const [profileNames, setProfileNames] = useState(() => localStorage.getItem('heroProfileNames_v1') ? JSON.parse(localStorage.getItem('heroProfileNames_v1')) : { 1: "Player 1", 2: "Player 2", 3: "Player 3" });
-    const [parentStatus, setParentStatus] = useState(() => localStorage.getItem('heroParentStatus_v1') ? JSON.parse(localStorage.getItem('heroParentStatus_v1')) : { 1: false, 2: false, 3: false });
+    const [currentProfile, setCurrentProfile] = useState(() => storage.readCurrentProfile());
+    const [profileNames, setProfileNames] = useState(() => storage.readProfileNames());
+    const [parentStatus, setParentStatus] = useState(() => storage.readParentStatus());
     const [playerHealth, setPlayerHealth] = useState(10);
-    
-    const getStorageKey = (profileId) => `heroSkills_v23_p${profileId}`;
-    const loadSkills = (profileId) => {
-        const initial = {};
-        // Initialize each skill with level, xp, currentMob, difficulty (1-7), earnedBadges array,
-        // mobHealth for HP-based combat, and death/recovery state
-        SKILL_DATA.forEach(skill => { 
-            const initialDifficulty = 1;
-            initial[skill.id] = { 
-                level: 1, 
-                xp: 0, 
-                currentMob: getRandomMob(null),
-                difficulty: initialDifficulty,  // Per-skill difficulty (1-7)
-                earnedBadges: [], // Array of earned badge tier numbers (1-7)
-                mobHealth: calculateMobHealth(initialDifficulty), // Mob's current HP
-                mobMaxHealth: calculateMobHealth(initialDifficulty), // Mob's max HP
-                lostLevel: false, // True if player died and lost a level
-                recoveryDifficulty: null, // Difficulty to suggest for recovery
-                memoryMob: skill.id === 'memory' ? getRandomFriendlyMob() : null, // Stable mob for Memory card display
-                patternMob: skill.id === 'patterns' ? getRandomMob(null) : null, // Stable hostile mob for Patterns card display
-                currentMiniboss: getRandomMiniboss(), // Stable miniboss for miniboss encounters
-                currentBoss: getRandomBoss(), // Stable boss for boss encounters
-                readingMob: skill.id === 'reading' ? getRandomMob(null) : null, // Stable mob for Reading card display
-                mathMob: skill.id === 'math' ? getRandomMob(null) : null, // Stable mob for Math card display
-                writingMob: skill.id === 'writing' ? getRandomMob(null) : null, // Stable mob for Writing card display
-                // Auras for each mob type
-                readingMobAura: skill.id === 'reading' ? getRandomAura() : null,
-                mathMobAura: skill.id === 'math' ? getRandomAura() : null,
-                writingMobAura: skill.id === 'writing' ? getRandomAura() : null,
-                patternMobAura: skill.id === 'patterns' ? getRandomAura() : null,
-                currentMinibossAura: getRandomAura(), // Aura for miniboss encounters
-                currentBossAura: getRandomAura() // Aura for boss encounters
-            }; 
-        });
-        let saved = localStorage.getItem(getStorageKey(profileId));
-        if (!saved && profileId === 1) saved = localStorage.getItem('heroSkills_v23');
-        try { 
-            if (saved) { 
-                const parsed = JSON.parse(saved); 
-                const data = parsed.skills || parsed; 
-                Object.keys(data).forEach(key => { 
-                    initial[key] = { ...initial[key], ...data[key] };
-                    // Ensure difficulty exists (backward compatibility)
-                    if (typeof initial[key].difficulty !== 'number') {
-                        initial[key].difficulty = 1;
-                    }
-                    // Ensure earnedBadges array exists (backward compatibility)
-                    if (!Array.isArray(initial[key].earnedBadges)) {
-                        initial[key].earnedBadges = [];
-                    }
-                    // Ensure mobHealth exists (backward compatibility)
-                    if (typeof initial[key].mobHealth !== 'number') {
-                        const diff = initial[key].difficulty || 1;
-                        initial[key].mobHealth = calculateMobHealth(diff);
-                        initial[key].mobMaxHealth = calculateMobHealth(diff);
-                    }
-                    // Ensure death/recovery state exists
-                    if (typeof initial[key].lostLevel !== 'boolean') {
-                        initial[key].lostLevel = false;
-                    }
-                    if (initial[key].recoveryDifficulty === undefined) {
-                        initial[key].recoveryDifficulty = null;
-                    }
-                    // Ensure memoryMob exists for memory skill (backward compatibility)
-                    if (key === 'memory' && !initial[key].memoryMob) {
-                        initial[key].memoryMob = getRandomFriendlyMob();
-                    }
-                    // Ensure patternMob exists for patterns skill (backward compatibility)
-                    if (key === 'patterns' && !initial[key].patternMob) {
-                        initial[key].patternMob = getRandomMob(null);
-                    }
-                    // Ensure combat skill mobs exist (backward compatibility)
-                    if (key === 'reading' && !initial[key].readingMob) {
-                        initial[key].readingMob = getRandomMob(null);
-                    }
-                    if (key === 'math' && !initial[key].mathMob) {
-                        initial[key].mathMob = getRandomMob(null);
-                    }
-                    if (key === 'writing' && !initial[key].writingMob) {
-                        initial[key].writingMob = getRandomMob(null);
-                    }
-                    // Ensure auras exist for combat skill mobs (backward compatibility)
-                    if (key === 'reading' && !initial[key].readingMobAura) {
-                        initial[key].readingMobAura = getRandomAura();
-                    }
-                    if (key === 'math' && !initial[key].mathMobAura) {
-                        initial[key].mathMobAura = getRandomAura();
-                    }
-                    if (key === 'writing' && !initial[key].writingMobAura) {
-                        initial[key].writingMobAura = getRandomAura();
-                    }
-                    if (key === 'patterns' && !initial[key].patternMobAura) {
-                        initial[key].patternMobAura = getRandomAura();
-                    }
-                    // Ensure miniboss and boss mobs exist for combat skills (backward compatibility)
-                    // Only initialize for skills that use the encounter type system (not cleaning or memory)
-                    if (key !== 'cleaning' && key !== 'memory') {
-                        if (!initial[key].currentMiniboss) {
-                            initial[key].currentMiniboss = getRandomMiniboss();
-                        }
-                        if (!initial[key].currentBoss) {
-                            initial[key].currentBoss = getRandomBoss();
-                        }
-                        if (!initial[key].currentMinibossAura) {
-                            initial[key].currentMinibossAura = getRandomAura();
-                        }
-                        if (!initial[key].currentBossAura) {
-                            initial[key].currentBossAura = getRandomAura();
-                        }
-                    }
-                }); 
-                return initial; 
-            } 
-        } catch (e) {
-            console.warn('Failed to parse saved skills:', e);
-        }
-        return initial;
-    };
-    const loadTheme = (profileId) => {
-        let saved = localStorage.getItem(getStorageKey(profileId));
-        if (!saved && profileId === 1) {
-            saved = localStorage.getItem('heroSkills_v23');
-        }
-        try {
-            return JSON.parse(saved).theme || 'minecraft';
-        } catch (e) {
-            console.warn('Failed to parse theme:', e);
-        }
-        return 'minecraft';
-    };
-    
-    const loadStats = (profileId) => {
-        let saved = localStorage.getItem(getStorageKey(profileId));
-        if (!saved && profileId === 1) {
-            saved = localStorage.getItem('heroSkills_v23');
-        }
-        try {
-            const data = JSON.parse(saved);
-            if (data.stats) {
-                // Merge with default stats to ensure all fields exist
-                return { ...getDefaultStats(), ...data.stats };
-            }
-        } catch (e) {
-            console.warn('Failed to parse stats:', e);
-        }
-        return getDefaultStats();
-    };
-    
+
+    // Save loading and migration live in utils/saveData.js, I/O in services/storage.js (DEBT-006)
+    const loadSkills = (profileId) => skillsFromSave(storage.readProfileSave(profileId));
+    const loadTheme = (profileId) => themeFromSave(storage.readProfileSave(profileId));
+    const loadStats = (profileId) => statsFromSave(storage.readProfileSave(profileId));
+
     const getProfileStats = (id, liveSkills = null) => {
-        const initial = {};
-        SKILL_DATA.forEach(skill => { initial[skill.id] = { level: 1 }; });
-        
         // Use live skills if provided (for current profile with pending state changes)
         if (liveSkills) {
-            let totalLevel = 0;
-            let highestLevel = 0;
-            Object.values(liveSkills).forEach(s => {
-                if (s && typeof s.level === 'number') {
-                    totalLevel += s.level;
-                    if (s.level > highestLevel) highestLevel = s.level;
-                }
-            });
-            return { totalLevel, highestLevel, skills: liveSkills, theme: activeTheme };
+            return { ...summarizeLevels(liveSkills), skills: liveSkills, theme: activeTheme };
         }
-        
-        const key = getStorageKey(id);
-        let saved = localStorage.getItem(key);
-        if (!saved && id === 1) saved = localStorage.getItem('heroSkills_v23');
-        if (!saved) return null;
-        try {
-            const data = JSON.parse(saved);
-            const skillsData = data.skills || data;
-            const theme = data.theme || 'minecraft';
-            let totalLevel = 0;
-            let highestLevel = 0;
-            Object.values(skillsData).forEach(s => {
-                if (s && typeof s.level === 'number') {
-                    totalLevel += s.level;
-                    if (s.level > highestLevel) highestLevel = s.level;
-                }
-            });
-            return { totalLevel, highestLevel, skills: skillsData, theme };
-        } catch (e) {
-            console.warn('Failed to parse profile stats:', e);
-            return null;
-        }
+        return profileSummaryFromSave(storage.readProfileSave(id));
     };
 
     const [skills, setSkills] = useState(() => loadSkills(currentProfile));
@@ -273,27 +101,19 @@ const App = () => {
     const bgmManager = useRef(getBGMManager());
     
     // Cosmetics state
-    const [selectedBorder, setSelectedBorder] = useState(() => {
-        const saved = localStorage.getItem(`borderEffect_p${currentProfile}`);
-        return saved || 'solid';
-    });
-    const [borderColor, setBorderColor] = useState(() => {
-        const saved = localStorage.getItem(`borderColor_p${currentProfile}`);
-        return saved || '#FFD700';
-    });
+    const [selectedBorder, setSelectedBorder] = useState(() => storage.readBorderEffect(currentProfile));
+    const [borderColor, setBorderColor] = useState(() => storage.readBorderColor(currentProfile));
 
     useEffect(() => { 
-        const dataToSave = { skills: skills, theme: activeTheme, stats: stats };
-        localStorage.setItem(getStorageKey(currentProfile), JSON.stringify(dataToSave)); 
-        localStorage.setItem('currentProfile_v1', currentProfile);
-        localStorage.setItem('heroProfileNames_v1', JSON.stringify(profileNames));
-        localStorage.setItem('heroParentStatus_v1', JSON.stringify(parentStatus));
+        storage.writeProfileSave(currentProfile, { skills, theme: activeTheme, stats });
+        storage.writeCurrentProfile(currentProfile);
+        storage.writeProfileNames(profileNames);
+        storage.writeParentStatus(parentStatus);
     }, [skills, currentProfile, activeTheme, profileNames, parentStatus, stats]);
     
     // Save cosmetics preferences
     useEffect(() => {
-        localStorage.setItem(`borderEffect_p${currentProfile}`, selectedBorder);
-        localStorage.setItem(`borderColor_p${currentProfile}`, borderColor);
+        storage.writeCosmetics(currentProfile, { borderEffect: selectedBorder, borderColor });
     }, [selectedBorder, borderColor, currentProfile]);
     
     // Calculate unlocked borders based on earned badges (memoized)
@@ -964,22 +784,9 @@ const App = () => {
         }
     };
     const handleReset = () => {
-        // Remove skills data for current profile
-        localStorage.removeItem(getStorageKey(currentProfile));
-        if (currentProfile === 1) localStorage.removeItem('heroSkills_v23');
-        
-        // Update parent status in localStorage directly
-        const currentParentStatus = localStorage.getItem('heroParentStatus_v1');
-        const parentStatusObj = currentParentStatus ? JSON.parse(currentParentStatus) : { 1: false, 2: false, 3: false };
-        parentStatusObj[currentProfile] = false;
-        localStorage.setItem('heroParentStatus_v1', JSON.stringify(parentStatusObj));
-        
-        // Update profile name in localStorage directly
-        const currentProfileNames = localStorage.getItem('heroProfileNames_v1');
-        const profileNamesObj = currentProfileNames ? JSON.parse(currentProfileNames) : { 1: "Player 1", 2: "Player 2", 3: "Player 3" };
-        profileNamesObj[currentProfile] = `Player ${currentProfile}`;
-        localStorage.setItem('heroProfileNames_v1', JSON.stringify(profileNamesObj));
-        
+        // Delete the save, clear parent status and restore the default name
+        storage.resetProfile(currentProfile);
+
         window.location.reload();
     };
 

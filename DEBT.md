@@ -135,7 +135,7 @@ Other measures taken with `grep`:
 | DEBT-003 | `.github/workflows/build-exe.yml` | CI only builds the `.exe`: no lint, tests, coverage or static analysis, and it releases on every push to `main` | 4 | 4 × 5 = 20 | M | P0 | Open |
 | DEBT-004 | `App.jsx` (whole file) | God component: game logic, persistence, audio, speech and UI mixed (1,492 lines, about 31 `useState`) | 4 | 4 × 5 = 20 | L | P1 | Open |
 | DEBT-005 | `SkillCard.jsx` | Six mini-games in one file with 600+ character inline handlers (math, writing) | 4 | 4 × 4 = 16 | L | P1 | Open |
-| DEBT-006 | `App.jsx` (`loadSkills`, lines 49 to 240), `PhantomEvent.jsx` | Persistence is ad hoc: about 29 raw `localStorage` calls, many keys, repeated migration code (`heroSkills_v23`), parsing errors only logged | 5 | 5 × 3 = 15 | M | P1 | Open |
+| DEBT-006 | `App.jsx` (`loadSkills`, lines 49 to 240), `PhantomEvent.jsx` | Persistence is ad hoc: about 29 raw `localStorage` calls, many keys, repeated migration code (`heroSkills_v23`), parsing errors only logged | 5 | 5 × 3 = 15 | M | P1 | Done |
 | DEBT-007 | `gameUtils.js`, `SkillCard.jsx`, `App.jsx` | Non-deterministic code: 34 `Math.random`, `Date.now`, and 28 `setTimeout` calls are not injectable, so tests would be flaky | 4 | 4 × 5 = 20 | M | P1 | Done |
 | DEBT-008 | `App.jsx` (speech code) | Speech recognition tied to `webkitSpeechRecognition` and to the component. Unsupported browsers (to verify) get no clear fallback | 3 | 3 × 3 = 9 | M | P2 | Open |
 | DEBT-009 | `constants/gameData.jsx` (`THEME_CONFIG`) | Themes reference files that do not exist: `kpop_memorycard.jpg`, `pokemon_memorycard.jpg`, `spy_memorycard.jpg`, `spy_logo.png` | 3 | 3 × 5 = 15 | S | P1 | Open |
@@ -212,6 +212,27 @@ Other measures taken with `grep`:
   React effects and handlers, and Vitest fake timers (`vi.useFakeTimers()`)
   control them without changing production code.
 
+### DEBT-006: Ad hoc persistence
+
+- **Resolution:**
+  1. `services/storage.js` is the only module that touches `localStorage`.
+     It owns the key names (`STORAGE_KEYS`, unchanged, so existing saves
+     keep loading), the legacy `heroSkills_v23` fallback and JSON parsing.
+     The backend is injectable (`createStorage(backend)`), with an in-memory
+     backend used in tests and when `localStorage` is unavailable.
+  2. `utils/saveData.js` holds the pure part: default skills, the
+     migration of old saves (the 60-line `if` chain in `loadSkills` became a
+     table), theme/stats extraction and profile summaries.
+  3. `App.jsx` (29 raw calls) and `PhantomEvent.jsx` (2) now call typed
+     helpers (`readProfileSave`, `writeCosmetics`, `resetProfile`...).
+  4. Read errors no longer crash or vanish: corrupted JSON falls back to
+     defaults and is reported through an `onError` hook (console for now,
+     DEBT-018 will route it to the player). Before, a corrupted
+     `heroProfileNames_v1` crashed the whole app on start.
+- **Checked:** in the browser, a legacy-only save (`heroSkills_v23`) loads
+  into profile 1 and gets migrated; a corrupted profile-names entry resets to
+  defaults.
+
 ---
 
 ## 4. Risk matrix
@@ -269,7 +290,7 @@ before/after numbers in section 7.
 | DEBT-003 | Nicolas | Benoit | | | | Open |
 | DEBT-004 | Benoit | Nicolas | | | | Open |
 | DEBT-005 | Nicolas | Benoit | | | | Open |
-| DEBT-006 | Benoit | Nicolas | | | | Open |
+| DEBT-006 | Benoit | Nicolas | | | `DEBT-06_Storage` | Done |
 | DEBT-007 | Benoit | Nicolas | | | `DEBT-07_Inject-Random` | Done |
 | DEBT-008 | Nicolas | Benoit | | | | Open |
 | DEBT-009 | Nicolas | Benoit | | | | Open |
@@ -319,6 +340,7 @@ New Game+ (New Game+ requires New Game). This is a **proposal**, not a decision.
 | 2026-11-27 | DEBT-001 closed: README, .gitignore, .nvmrc, .npmrc, engines field | Benoit |
 | 2026-11-29 | DEBT-002 closed: Vitest suite (characterization tests for gameUtils, achievementUtils, mobDisplayUtils, soundManager), coverage thresholds, npm test scripts, README Tests section | Benoit |
 | 2026-11-29 | DEBT-007 closed: injectable random source (utils/random.js) and clock (utils/clock.js), phantom delay extracted to phantomUtils, zero direct Math.random/Date.now left in game code | Benoit |
+| 2026-11-29 | DEBT-006 closed: services/storage.js owns every localStorage key, utils/saveData.js holds save defaults and migration; corrupted saves fall back to defaults instead of crashing | Benoit |
 | | | |
 
 ### Before / after metrics (to complete)
@@ -326,7 +348,7 @@ New Game+ (New Game+ requires New Game). This is a **proposal**, not a decision.
 | Metric | Baseline | After phase 1 | After phase 2 | After phase 4 | Final |
 |---|---|---|---|---|---|
 | Test coverage | 0% | 97.7% lines on the 4 tested utils (0% on components) | | | |
-| `App.jsx` lines | 1,492 | | | | |
+| `App.jsx` lines | 1,492 | 1,492 | 1,302 (after DEBT-006) | | |
 | `SkillCard.jsx` lines | 778 | | | | |
 | Max cyclomatic complexity | TBD | | | | |
 | Duplicated lines (%) | TBD | | | | |

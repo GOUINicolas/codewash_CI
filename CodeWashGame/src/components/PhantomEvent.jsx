@@ -4,8 +4,8 @@ import { playSuccessfulHit } from '../utils/soundManager';
 import { random } from '../utils/random';
 import { now } from '../utils/clock';
 import { computeSpawnDelay } from '../utils/phantomUtils';
+import { storage } from '../services/storage';
 
-const PHANTOM_COOLDOWN_KEY = 'phantomEvent_lastSpawn_v1';
 const FLIGHT_DURATION_MS = 8000; // 8 seconds to cross the screen (slow enough for a child to click)
 const PHANTOM_OFFSCREEN_LEFT = '-120px'; // Start position offscreen on the left
 
@@ -19,7 +19,7 @@ const PhantomEvent = ({ battlingSkillId, onAwardLevel, onPhantomCaught }) => {
 
     // Schedule the next phantom spawn
     const scheduleNextSpawn = useCallback(() => {
-        const lastSpawn = parseInt(localStorage.getItem(PHANTOM_COOLDOWN_KEY) || '0', 10);
+        const lastSpawn = storage.readPhantomLastSpawn();
         // Calculate how long until we can spawn again
         const delay = computeSpawnDelay(lastSpawn, now(), random());
 
@@ -43,7 +43,7 @@ const PhantomEvent = ({ battlingSkillId, onAwardLevel, onPhantomCaught }) => {
         setIsActive(true);
         
         // Record spawn time
-        localStorage.setItem(PHANTOM_COOLDOWN_KEY, now().toString());
+        storage.writePhantomLastSpawn(now());
 
         // Set timeout for when phantom reaches the other side
         if (flightTimeoutRef.current) {
