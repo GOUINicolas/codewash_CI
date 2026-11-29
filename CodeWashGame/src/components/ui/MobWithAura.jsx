@@ -1,6 +1,18 @@
 import React from 'react';
 import SafeImage from './SafeImage';
 
+const normalizeSize = (size) => typeof size === 'number' ? `${size}px` : size;
+
+const getMobAnimationClass = (isHit, bossHealing) => {
+    if (isHit) return 'animate-knockback';
+    if (bossHealing) return 'animate-shake';
+    return 'animate-bob';
+};
+
+const getContainerSize = (isFillContainer, normalizedSize) => (
+    isFillContainer ? '100%' : normalizedSize
+);
+
 /**
  * MobWithAura - Composite component that renders mob and aura as a single element
  * 
@@ -19,7 +31,7 @@ import SafeImage from './SafeImage';
  */
 const MobWithAura = ({ mobSrc, aura, displayName, size = '100%', isHit = false, bossHealing = false, className = '' }) => {
     // Normalize size - if it's a number, add 'px' suffix; otherwise use as-is
-    const normalizedSize = typeof size === 'number' ? `${size}px` : size;
+    const normalizedSize = normalizeSize(size);
     
     // Determine if we should fill the parent container (percentage-based sizing)
     const isFillContainer = normalizedSize.includes('%');
@@ -28,8 +40,8 @@ const MobWithAura = ({ mobSrc, aura, displayName, size = '100%', isHit = false, 
         <div 
             className={`mob-with-aura-container ${className}`}
             style={{ 
-                width: isFillContainer ? '100%' : normalizedSize,
-                height: isFillContainer ? '100%' : normalizedSize,
+                width: getContainerSize(isFillContainer, normalizedSize),
+                height: getContainerSize(isFillContainer, normalizedSize),
                 position: 'relative',
                 display: 'flex',
                 alignItems: 'center',
@@ -46,7 +58,7 @@ const MobWithAura = ({ mobSrc, aura, displayName, size = '100%', isHit = false, 
                     relative z-10
                     max-w-full max-h-full
                     object-contain drop-shadow-[4px_4px_0_rgba(0,0,0,0.5)] transition-transform duration-100 
-                    ${isHit ? 'animate-knockback' : bossHealing ? 'animate-shake' : 'animate-bob'} 
+                    ${getMobAnimationClass(isHit, bossHealing)}
                     ${bossHealing ? 'brightness-150 hue-rotate-90' : ''}
                 `}
             />

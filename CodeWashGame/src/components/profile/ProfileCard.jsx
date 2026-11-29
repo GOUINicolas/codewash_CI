@@ -4,6 +4,49 @@ import SafeImage from '../ui/SafeImage';
 import ParentalVerificationModal from '../ui/ParentalVerificationModal';
 import { THEMES_LIST, SKILL_DATA } from '../../constants/gameData';
 
+const ParentStatusIndicator = ({ isParent, onCheckboxChange }) => (
+    <div className="flex flex-col justify-center items-center px-2 border-r-2 border-white/20">
+        {isParent ? (
+            <div className="flex flex-col items-center gap-1">
+                <Crown className="fill-yellow-400 text-yellow-600" size={24} />
+                <span className="text-[10px] text-yellow-400 font-bold uppercase">Parent</span>
+            </div>
+        ) : (
+            <label className="flex flex-col items-center gap-1 cursor-pointer" onClick={e => e.stopPropagation()}>
+                <input
+                    type="checkbox"
+                    checked={isParent}
+                    onChange={onCheckboxChange}
+                    className="w-4 h-4 accent-yellow-400 cursor-pointer"
+                />
+                <span className="text-[10px] text-slate-400 font-bold uppercase">Parent?</span>
+            </label>
+        )}
+    </div>
+);
+
+const ProfileIdentity = ({ isEditing, tempName, setTempName, id, onRename, setIsEditing, isCurrent, name, stats }) => (
+    <div className="w-1/2 flex flex-col justify-center items-center px-4 border-r-2 border-white/20">
+        {isEditing ? (
+            <div className="flex items-center gap-1" onClick={e => e.stopPropagation()}>
+                <input type="text" value={tempName} onChange={e => setTempName(e.target.value)} className="bg-black text-white w-full text-2xl font-bold p-0.5 rounded border border-yellow-500 outline-none uppercase" autoFocus />
+                <button onClick={(e) => { e.stopPropagation(); onRename(id, tempName); setIsEditing(false); }} className="text-green-400 hover:text-green-300"><Check size={24} /></button>
+            </div>
+        ) : (
+            <div className="bg-black/50 rounded-lg px-5 py-3 border border-white/10 backdrop-blur-sm">
+                <div className="group/name flex items-center justify-center gap-2 flex-wrap">
+                    <span className="text-slate-300 text-lg font-bold">P{id},</span>
+                    <h3 className={`text-2xl font-bold uppercase truncate leading-none ${isCurrent ? 'text-yellow-100 drop-shadow-md' : 'text-white'}`} style={{ fontFamily: 'sans-serif', textShadow: '2px 2px 0 #000' }}>{name},</h3>
+                    <Heart className={`fill-red-600 text-red-800 ${isCurrent ? 'animate-pulse' : ''}`} size={24} />
+                    <span className="text-lg text-slate-400 uppercase tracking-wider">LV.</span>
+                    <span className="text-2xl font-bold text-white leading-none">{stats ? stats.totalLevel : 0}</span>
+                    {isCurrent && <Pencil size={18} className="text-slate-400 group-hover/name:text-yellow-400 transition-colors ml-1" onClick={(e) => { e.stopPropagation(); setIsEditing(true); }} />}
+                </div>
+            </div>
+        )}
+    </div>
+);
+
 const ProfileCard = ({ id, name, stats, isCurrent, onSwitch, onRename, isParent, onParentVerified }) => {
     const [isEditing, setIsEditing] = useState(false);
     const [tempName, setTempName] = useState(name);
@@ -69,45 +112,20 @@ const ProfileCard = ({ id, name, stats, isCurrent, onSwitch, onRename, isParent,
                 <div className="absolute inset-0 texture-diamonds opacity-10 pointer-events-none"></div>
                 <div className="relative flex h-full p-2 gap-2 z-10">
                     {/* Parent indicator on the left - checkbox if not verified, crown if verified */}
-                    <div className="flex flex-col justify-center items-center px-2 border-r-2 border-white/20">
-                        {isParent ? (
-                            <div className="flex flex-col items-center gap-1">
-                                <Crown className="fill-yellow-400 text-yellow-600" size={24} />
-                                <span className="text-[10px] text-yellow-400 font-bold uppercase">Parent</span>
-                            </div>
-                        ) : (
-                            <label className="flex flex-col items-center gap-1 cursor-pointer" onClick={e => e.stopPropagation()}>
-                                <input
-                                    type="checkbox"
-                                    checked={isParent}
-                                    onChange={handleParentCheckboxChange}
-                                    className="w-4 h-4 accent-yellow-400 cursor-pointer"
-                                />
-                                <span className="text-[10px] text-slate-400 font-bold uppercase">Parent?</span>
-                            </label>
-                        )}
-                    </div>
+                    <ParentStatusIndicator isParent={isParent} onCheckboxChange={handleParentCheckboxChange} />
                     
                     {/* Profile identifiers - horizontal layout */}
-                    <div className="w-1/2 flex flex-col justify-center items-center px-4 border-r-2 border-white/20">
-                        {isEditing ? (
-                            <div className="flex items-center gap-1" onClick={e => e.stopPropagation()}>
-                                <input type="text" value={tempName} onChange={e => setTempName(e.target.value)} className="bg-black text-white w-full text-2xl font-bold p-0.5 rounded border border-yellow-500 outline-none uppercase" autoFocus />
-                                <button onClick={(e) => { e.stopPropagation(); onRename(id, tempName); setIsEditing(false); }} className="text-green-400 hover:text-green-300"><Check size={24} /></button>
-                            </div>
-                        ) : (
-                            <div className="bg-black/50 rounded-lg px-5 py-3 border border-white/10 backdrop-blur-sm">
-                                <div className="group/name flex items-center justify-center gap-2 flex-wrap">
-                                    <span className="text-slate-300 text-lg font-bold">P{id},</span>
-                                    <h3 className={`text-2xl font-bold uppercase truncate leading-none ${isCurrent ? 'text-yellow-100 drop-shadow-md' : 'text-white'}`} style={{ fontFamily: 'sans-serif', textShadow: '2px 2px 0 #000' }}>{name},</h3>
-                                    <Heart className={`fill-red-600 text-red-800 ${isCurrent ? 'animate-pulse' : ''}`} size={24} />
-                                    <span className="text-lg text-slate-400 uppercase tracking-wider">LV.</span>
-                                    <span className="text-2xl font-bold text-white leading-none">{stats ? stats.totalLevel : 0}</span>
-                                    {isCurrent && <Pencil size={18} className="text-slate-400 group-hover/name:text-yellow-400 transition-colors ml-1" onClick={(e) => { e.stopPropagation(); setIsEditing(true); }} />}
-                                </div>
-                            </div>
-                        )}
-                    </div>
+                    <ProfileIdentity
+                        isEditing={isEditing}
+                        tempName={tempName}
+                        setTempName={setTempName}
+                        id={id}
+                        onRename={onRename}
+                        setIsEditing={setIsEditing}
+                        isCurrent={isCurrent}
+                        name={name}
+                        stats={stats}
+                    />
                     <div className="flex-1 flex flex-col min-w-0 pr-2">
                         <div className="flex justify-between items-center mb-1"><span className="text-[10px] text-slate-300 font-bold uppercase tracking-wider drop-shadow-md pl-2">Skill Proficiency</span></div>
                         <div className="flex-1 bg-black/50 rounded-lg border-2 border-white/10 inner-shadow p-0 overflow-hidden backdrop-blur-sm relative flex items-center">
