@@ -168,3 +168,19 @@ describe('cosmetics and phantom', () => {
     expect(storage.readPhantomLastSpawn()).toBe(123456);
   });
 });
+
+describe('exportAll', () => {
+  it('returns every known key that has a value, and nothing else', () => {
+    const { storage } = setup({
+      heroSkills_v23_p1: '{}',
+      borderColor_p3: '#fff',
+      currentProfile_v1: '1',
+      unrelated: 'x',
+    });
+    expect(storage.exportAll()).toEqual({
+      heroSkills_v23_p1: '{}',
+      borderColor_p3: '#fff',
+      currentProfile_v1: '1',
+    });
+  });
+});

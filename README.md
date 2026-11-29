@@ -80,6 +80,7 @@ Then open the address shown in the terminal (usually http://localhost:5173).
 | `npm run build` | Build the web app into `dist/` |
 | `npm run preview` | Preview the production build |
 | `npm run lint` | Run ESLint |
+| `npm run bug-receiver` | Local server that receives bug reports (see `docs/BUG_REPORTING.md`) |
 | `npm test` | Run the test suite once |
 | `npm run test:coverage` | Run the tests with a coverage report (`coverage/index.html`) |
 | `npm run electron:dev` | Run the desktop version |
@@ -106,5 +107,7 @@ there. When you add tests for a new file, add the file to that list in the same
 PR.
 
 ## Documentation
+
+- [`CodeWashGame/docs/BUG_REPORTING.md`](CodeWashGame/docs/BUG_REPORTING.md): bug report feature, configuration and how to check reception.
 
 See [`DEBT.md`](DEBT.md) for the technical debt register.

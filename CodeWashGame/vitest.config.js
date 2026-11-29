@@ -8,7 +8,7 @@ export default mergeConfig(
   defineConfig({
     test: {
       environment: 'node',
-      include: ['src/**/*.test.{js,jsx}'],
+      include: ['src/**/*.test.{js,jsx}', 'scripts/**/*.test.js'],
       coverage: {
         provider: 'v8',
         reporter: ['text', 'html', 'lcov'],
@@ -28,6 +28,9 @@ export default mergeConfig(
           'src/services/storage.js',
           'src/game/battle.js',
           'src/services/logger.js',
+          'src/services/bugReport.js',
+          'src/config/bugReport.js',
+          'scripts/bug-report-receiver.mjs',
         ],
         // Quality gate: `vitest run --coverage` fails below these numbers.
         // Never lower them without a DEBT.md entry explaining why.

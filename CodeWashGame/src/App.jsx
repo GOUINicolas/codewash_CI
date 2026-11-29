@@ -756,6 +756,9 @@ const App = () => {
             
             {/* Bottom Right Bug Report Button */}
             <button 
+                type="button"
+                aria-label="Report a bug"
+                title="Report a bug"
                 onClick={() => { setIsMenuOpen(false); setIsCosmeticsOpen(false); setIsSettingsOpen(false); setIsBugReportOpen(true); playClick(); }} 
                 className="absolute z-40 bg-stone-800/90 text-white p-3 rounded-lg border-2 border-stone-600 hover:bg-stone-700 transition-all shadow-lg" 
                 style={{ bottom: '24px', right: '24px' }}

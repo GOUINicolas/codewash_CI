@@ -139,7 +139,30 @@ export const createStorage = (backend, { onError = defaultOnError } = {}) => {
     const readPhantomLastSpawn = () => parseInt(getRaw(STORAGE_KEYS.phantomLastSpawn) || '0', 10);
     const writePhantomLastSpawn = (timestamp) => setRaw(STORAGE_KEYS.phantomLastSpawn, timestamp);
 
+    /** Every known game key and its raw value (for bug reports). */
+    const exportAll = () => {
+        const keys = [
+            STORAGE_KEYS.legacySave,
+            STORAGE_KEYS.currentProfile,
+            STORAGE_KEYS.profileNames,
+            STORAGE_KEYS.parentStatus,
+            STORAGE_KEYS.phantomLastSpawn,
+            ...PROFILE_IDS.flatMap((id) => [
+                STORAGE_KEYS.profileSave(id),
+                STORAGE_KEYS.borderEffect(id),
+                STORAGE_KEYS.borderColor(id),
+            ]),
+        ];
+        const out = {};
+        keys.forEach((key) => {
+            const value = getRaw(key);
+            if (value !== null && value !== undefined) out[key] = value;
+        });
+        return out;
+    };
+
     return {
+        exportAll,
         getRaw,
         setRaw,
         remove,

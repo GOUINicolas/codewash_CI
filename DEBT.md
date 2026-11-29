@@ -143,7 +143,7 @@ Other measures taken with `grep`:
 | DEBT-011 | `constants/gameData.jsx` | Themes only rename skills and bosses. Mobs, items, badges, sounds and mini-game images remain Minecraft-specific (`mobs: {}` for 3 of 4 themes). Hardcoded Minecraft names everywhere (`TNT`, `Netherite`, `Ender Dragon`...) | 3 | 3 × 5 = 15 | L | P2 | Open |
 | DEBT-012 | `constants/gameData.jsx`, `constants/assets.js` | Asset paths duplicated across two files, and `assets.js` contains placeholder paths that don't exist | 2 | 2 × 3 = 6 | S | P3 | Open |
 | DEBT-013 | `components/drawers/MenuDrawer_old.jsx` | Dead code (231 lines), not imported anywhere | 1 | 1 × 5 = 5 | S | P3 | Open |
-| DEBT-014 | `components/modals/BugReportModal.jsx` | Stub: shows a message and does nothing | 3 | 3 × 5 = 15 | M | P2 | Open |
+| DEBT-014 | `components/modals/BugReportModal.jsx` | Stub: shows a message and does nothing | 3 | 3 × 5 = 15 | M | P2 | Done |
 | DEBT-015 | `components/ui/GlobalStyles.jsx` | 1,302 lines of CSS inside JSX, mixed with Tailwind | 2 | 2 × 3 = 6 | M | P3 | Open |
 | DEBT-016 | `public/assets/` | 242 MB of assets (201 MB of sound) with no loading strategy. Likely cause of the sluggish startup (to verify) | 4 | 4 × 5 = 20 | M | P1 | Open |
 | DEBT-017 | `index.css`, `SkillCard.jsx`, `ProfileCard.jsx`, `App.jsx` | Runtime dependency on third-party hosts (Google Fonts, `transparenttextures.com`, `placehold.co`). Breaks offline and in the desktop app | 2 | 2 × 3 = 6 | S | P3 | Open |
@@ -276,6 +276,29 @@ Other measures taken with `grep`:
   "Some saved data was damaged and has been reset." and keeps progress.
 - **Metric:** `console.*` calls in `App.jsx`: 28 → 0.
 
+### DEBT-014: Bug report stub
+
+- **Resolution:** the bug button now opens a real form
+  (`components/modals/BugReportModal.jsx`). Details in
+  `CodeWashGame/docs/BUG_REPORTING.md`.
+  1. A report holds the description, steps, optional reply e-mail, the
+     logger's last 200 entries (DEBT-018), the save data
+     (`storage.exportAll()`), environment details and attached files
+     (screenshots, logs, save files; 5 files of 10 MB max).
+  2. The contact is configured with `VITE_BUG_REPORT_ENDPOINT` and
+     `VITE_BUG_REPORT_EMAIL` (`.env.example`). With an endpoint the report is
+     POSTed as `multipart/form-data`; otherwise, or if the server is
+     unreachable, the report is downloaded as JSON and an e-mail draft to the
+     contact is opened.
+  3. Reception is testable: `npm run bug-receiver` starts a local receiver
+     that stores each report in `bug-reports/<id>/`, and
+     `scripts/bug-report-receiver.test.js` posts a real report to it on every
+     test run.
+- **Checked:** in the browser, a report sent from the form was received and
+  stored by the local receiver, and the form showed the reference.
+- **Residual debt:** no in-game screenshot capture (the player attaches image
+  files); no production receiver is chosen yet (team decision, see 6.4).
+
 ---
 
 ## 4. Risk matrix
@@ -341,7 +364,7 @@ before/after numbers in section 7.
 | DEBT-011 | Nicolas | Benoit | | | | Open |
 | DEBT-012 | Nicolas | Benoit | | | | Open |
 | DEBT-013 | Nicolas | Benoit | | | | Open |
-| DEBT-014 | Benoit | Nicolas | | | | Open |
+| DEBT-014 | Benoit | Nicolas | | | `DEBT-14_Bug-Report` | Done |
 | DEBT-015 | Nicolas | Benoit | | | | Open |
 | DEBT-016 | Benoit | Nicolas | | | | Open |
 | DEBT-017 | Benoit | Nicolas | | | | Open |
@@ -370,6 +393,7 @@ New Game+ (New Game+ requires New Game). This is a **proposal**, not a decision.
 | Date | Question | Decision | Who |
 |---|---|---|---|
 | | Final choice of the 4 missions | pending | Benoit, Nicolas |
+| | Production bug report endpoint and contact e-mail (DEBT-014) | pending | Benoit, Nicolas |
 | | Test runner and CI tooling (Vitest, ESLint, which static analyser) | pending | Benoit, Nicolas |
 | | Where the project lives in the repo (root vs subfolder) | pending | Benoit, Nicolas |
 
@@ -386,6 +410,7 @@ New Game+ (New Game+ requires New Game). This is a **proposal**, not a decision.
 | 2026-11-29 | DEBT-006 closed: services/storage.js owns every localStorage key, utils/saveData.js holds save defaults and migration; corrupted saves fall back to defaults instead of crashing | Benoit |
 | 2026-11-29 | DEBT-004 closed: battle, progression and stats rules extracted to game/battle.js (pure, 100% lines covered); App.jsx 1,302 -> 942 lines | Benoit |
 | 2026-11-29 | DEBT-018 closed: services/logger.js replaces console.* (ring buffer for bug reports), ErrorNotice toast shows player-facing errors, ErrorBoundary and global handlers catch crashes | Benoit |
+| 2026-11-29 | DEBT-014 closed: working bug report (form, screenshots/files, logs, save, configurable endpoint + e-mail fallback, local receiver and end-to-end test) | Benoit |
 | | | |
 
 ### Before / after metrics (to complete)

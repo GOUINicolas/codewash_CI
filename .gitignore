@@ -14,3 +14,7 @@
 Thumbs.db
 ._*
 .*.swp
+
+# Local configuration and test output (DEBT-014)
+*/.env.local
+*/bug-reports/
