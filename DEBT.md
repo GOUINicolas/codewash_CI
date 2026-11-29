@@ -7,7 +7,7 @@ added here as soon as it is discovered.
 - **Version:** 0.1 (before any refactoring)
 - **Team:** Benoit and Nicolas
 - **Baseline commit:** `<commit-hash-of-first-push>` (fill in)
-- **Last updated:** 2026-11-20
+- **Last updated:** 2026-11-29
 
 **Legend**
 
@@ -32,7 +32,8 @@ reproduced at runtime.
 flowchart TD
     main[main.jsx] --> App[App.jsx<br/>state + game logic]
 
-    App --> SkillCard[skills/SkillCard.jsx<br/>6 mini-games]
+    App --> SkillCard[skills/SkillCard.jsx<br/>card + battle UI]
+    SkillCard --> Minigames[skills/minigames/<br/>SkillMinigame + six games]
     App --> Drawers[drawers/<br/>Menu, Settings, Cosmetics]
     App --> Modals[modals/<br/>Reset, BugReport]
     App --> Phantom[PhantomEvent.jsx]
@@ -112,17 +113,17 @@ Other measures taken with `grep`:
 | `console.*` calls in `App.jsx` | 28 |
 | `public/assets/` total size | about 242 MB (sounds about 201 MB, items 18 MB, mobs 18 MB) |
 
-### 2.2 Metrics still to capture (fill in once `npm ci` works)
+### 2.2 Metrics still to capture
 
-| Metric | Tool | Command | Baseline |
-|---|---|---|---|
-| Test coverage | Vitest + `@vitest/coverage-v8` | `npx vitest run --coverage` | 0% (no tests exist) |
-| Cyclomatic complexity | ESLint `complexity` rule (or `plato`) | `npx eslint . --rule '{"complexity":["warn",10]}'` | TBD |
-| Duplication | `jscpd` | `npx jscpd src --min-lines 5` | TBD |
-| Lint errors | ESLint | `npm run lint` | TBD |
-| Dependency graph | `madge` | `npx madge --image graph.svg src/App.jsx` | TBD |
-| Startup time | Chrome DevTools, Lighthouse | Record Performance, note time to first interactive | TBD |
-| Build size | Vite | `npm run build`, then note the `dist/` size | TBD |
+| Metric | Tool | Command | Baseline | Latest (2026-11-29) |
+|---|---|---|---|---|
+| Test coverage | Vitest + `@vitest/coverage-v8` | `npx vitest run --coverage` | 0% (no tests existed) | 54.92% overall; `gameUtils.js` 45.85% |
+| Cyclomatic complexity | ESLint `complexity` rule (or `plato`) | `npx eslint . --rule '{"complexity":["warn",10]}'` | TBD | Not rerun after refactoring |
+| Duplication | `jscpd` | `npx jscpd src --min-lines 5` | TBD | Not rerun after deduplication |
+| Lint errors | ESLint | `npm run lint` | TBD | Not rerun after lint fixes |
+| Dependency graph | `madge` | `npx madge --image graph.svg src/App.jsx` | TBD | Not measured |
+| Startup time | Chrome DevTools, Lighthouse | Record Performance, note time to first interactive | TBD | Not measured |
+| Build size | Vite | `npm run build`, then note the `dist/` size | TBD | Not measured |
 
 ---
 
@@ -131,18 +132,18 @@ Other measures taken with `grep`:
 | ID | Location | Smell or issue | Impact | Risk (I × L) | Effort | Priority | Status |
 |---|---|---|---|---|---|---|---|
 | DEBT-001 | repo root, `package-lock.json`, `README.md` | Setup is undocumented and fragile (see details) | 3 | 3 × 5 = 15 | S | P0 | Done |
-| DEBT-002 | whole repo | No tests, no coverage, no safety net | 5 | 5 × 5 = 25 | M | P0 | Open |
-| DEBT-003 | `.github/workflows/build-exe.yml` | CI only builds the `.exe`: no lint, tests, coverage or static analysis, and it releases on every push to `main` | 4 | 4 × 5 = 20 | M | P0 | Open |
-| DEBT-004 | `App.jsx` (whole file) | God component: game logic, persistence, audio, speech and UI mixed (1,492 lines, about 31 `useState`) | 4 | 4 × 5 = 20 | L | P1 | Open |
-| DEBT-005 | `SkillCard.jsx` | Six mini-games in one file with 600+ character inline handlers (math, writing) | 4 | 4 × 4 = 16 | L | P1 | Open |
-| DEBT-006 | `App.jsx` (`loadSkills`, lines 49 to 240), `PhantomEvent.jsx` | Persistence is ad hoc: about 29 raw `localStorage` calls, many keys, repeated migration code (`heroSkills_v23`), parsing errors only logged | 5 | 5 × 3 = 15 | M | P1 | Open |
+| DEBT-002 | whole repo | Seven utility tests now run with coverage, but core UI/game flows remain untested and no coverage gate exists in CI | 5 | 5 × 5 = 25 | M | P0 | In progress |
+| DEBT-003 | `.github/workflows/codewash_CI.yaml`, `.github/workflows/build-exe.yml` | Quality checks now gate executable releases; first GitHub Actions run of the workflow-run gate is pending verification | 4 | 4 × 5 = 20 | M | P0 | In progress |
+| DEBT-004 | `App.jsx` (whole file) | Helpers and overlays have been extracted, but the app still combines state, game logic, persistence, audio, speech and UI | 4 | 4 × 5 = 20 | L | P1 | In progress |
+| DEBT-005 | `SkillCard.jsx`, `components/skills/minigames/` | Resolved: six minigames have dedicated components and Math/Writing answer handling is shared | 4 | 4 × 4 = 16 | L | P1 | Done |
+| DEBT-006 | `App.jsx`, `PhantomEvent.jsx` | Persistence remains direct and distributed; skill loading was extracted, but repeated legacy-key lookup and parsing remain | 5 | 5 × 3 = 15 | M | P1 | In progress |
 | DEBT-007 | `gameUtils.js`, `SkillCard.jsx`, `App.jsx` | Non-deterministic code: 34 `Math.random`, `Date.now`, and 28 `setTimeout` calls are not injectable, so tests would be flaky | 4 | 4 × 5 = 20 | M | P1 | Open |
-| DEBT-008 | `App.jsx` (speech code) | Speech recognition tied to `webkitSpeechRecognition` and to the component. Unsupported browsers (to verify) get no clear fallback | 3 | 3 × 3 = 9 | M | P2 | Open |
+| DEBT-008 | `App.jsx` (speech code) | Speech recognition remains tied to `webkitSpeechRecognition` and the component; unsupported mic use now shows a fallback message | 3 | 3 × 3 = 9 | M | P2 | In progress |
 | DEBT-009 | `constants/gameData.jsx` (`THEME_CONFIG`) | Themes reference files that do not exist: `kpop_memorycard.jpg`, `pokemon_memorycard.jpg`, `spy_memorycard.jpg`, `spy_logo.png` | 3 | 3 × 5 = 15 | S | P1 | Open |
 | DEBT-010 | `constants/gameData.jsx` (`THEME_CONFIG.spy`) | The `spy` theme uses `minecraft.png` as its background | 2 | 2 × 5 = 10 | S | P2 | Open |
 | DEBT-011 | `constants/gameData.jsx` | Themes only rename skills and bosses. Mobs, items, badges, sounds and mini-game images remain Minecraft-specific (`mobs: {}` for 3 of 4 themes). Hardcoded Minecraft names everywhere (`TNT`, `Netherite`, `Ender Dragon`...) | 3 | 3 × 5 = 15 | L | P2 | Open |
 | DEBT-012 | `constants/gameData.jsx`, `constants/assets.js` | Asset paths duplicated across two files, and `assets.js` contains placeholder paths that don't exist | 2 | 2 × 3 = 6 | S | P3 | Open |
-| DEBT-013 | `components/drawers/MenuDrawer_old.jsx` | Dead code (231 lines), not imported anywhere | 1 | 1 × 5 = 5 | S | P3 | Open |
+| DEBT-013 | `components/drawers/MenuDrawer_old.jsx` | Resolved: unreferenced duplicate drawer file was removed | 1 | 1 × 5 = 5 | S | P3 | Done |
 | DEBT-014 | `components/modals/BugReportModal.jsx` | Stub: shows a message and does nothing | 3 | 3 × 5 = 15 | M | P2 | Open |
 | DEBT-015 | `components/ui/GlobalStyles.jsx` | 1,302 lines of CSS inside JSX, mixed with Tailwind | 2 | 2 × 3 = 6 | M | P3 | Open |
 | DEBT-016 | `public/assets/` | 242 MB of assets (201 MB of sound) with no loading strategy. Likely cause of the sluggish startup (to verify) | 4 | 4 × 5 = 20 | M | P1 | Open |
@@ -186,10 +187,10 @@ Impact (rows) × likelihood (columns). Cells list debt IDs.
 | Impact \ Likelihood | 1 | 2 | 3 | 4 | 5 |
 |---|---|---|---|---|---|
 | **5** | | | DEBT-006 | | DEBT-002 |
-| **4** | | | | DEBT-005 | DEBT-003, DEBT-004, DEBT-007, DEBT-016 |
-| **3** | | | DEBT-008 | DEBT-018 | DEBT-001, DEBT-009, DEBT-011, DEBT-014 |
+| **4** | | | | | DEBT-003, DEBT-004, DEBT-007, DEBT-016 |
+| **3** | | | DEBT-008 | DEBT-018 | DEBT-009, DEBT-011, DEBT-014 |
 | **2** | | DEBT-019 | DEBT-012, DEBT-015, DEBT-017 | | DEBT-010 |
-| **1** | | | | | DEBT-013, DEBT-020 |
+| **1** | | | | | DEBT-020 |
 
 ---
 
@@ -199,11 +200,11 @@ Order is driven by one rule: **we do not refactor what we cannot test.**
 
 | Phase | Goal | Items | Owner | Why this order |
 |---|---|---|---|---|
-| **0. Get running** | Anyone can install, launch and test | DEBT-001, DEBT-020 | Benoit (001), Nicolas (020) | Nothing else is possible without a reproducible setup |
-| **1. Safety net** | Tests, CI and gates before the first refactor is merged | DEBT-002, DEBT-003 | Benoit (002), Nicolas (003) | The subject requires it. The two items touch different files, so they run in parallel |
+| **0. Get running** | Anyone can install, launch and test | DEBT-001 (Done), DEBT-020 | Benoit (001), Nicolas (020) | Nothing else is possible without a reproducible setup |
+| **1. Safety net** | Tests, CI and gates before the first refactor is merged | DEBT-002 (In progress), DEBT-003 (In progress) | Benoit (002), Nicolas (003) | The subject requires it. The two items touch different files, so they run in parallel |
 | **2. Make it testable** | Inject randomness and time, extract pure logic | DEBT-007, then DEBT-006, then DEBT-004 | Benoit | `App.jsx` has one owner at a time. Storage is the highest-risk data (player progress) |
-| **3. Quick wins** | Remove dead code, fix broken assets | DEBT-013, DEBT-009, DEBT-010, DEBT-012 | Nicolas | Low effort, no `App.jsx` edits, makes the Themes work simpler |
-| **4. Split the monoliths** | One module per mini-game, slimmer `App.jsx` | DEBT-005, DEBT-015, DEBT-008 | Nicolas (after Benoit's DEBT-004 is merged for 008) | Safe once logic is covered by tests. `SkillCard.jsx` is separate from `App.jsx`, so 005 can start in phase 2 |
+| **3. Quick wins** | Remove dead code, fix broken assets | DEBT-013 (Done), DEBT-009, DEBT-010, DEBT-012 | Nicolas | Low effort, no `App.jsx` edits, makes the Themes work simpler |
+| **4. Split the monoliths** | One module per mini-game, slimmer `App.jsx` | DEBT-005 (Done), DEBT-015, DEBT-008 | Nicolas (after Benoit's DEBT-004 is merged for 008) | Safe once logic is covered by tests. `SkillCard.jsx` is separate from `App.jsx`, so 005 can start in phase 2 |
 | **5. Features** | Deliver the 4 chosen missions | See section 6.3 | Split by feature | Each feature closes debt items on its way |
 | **6. Handover** | Measure again, update this register, write ADRs, changelog and runbook | all | Both | The register becomes the map of the residual debt |
 
@@ -229,19 +230,19 @@ before/after numbers in section 7.
 
 | ID | Owner | Reviewer | Issue | PR | Branch | Status |
 |---|---|---|---|---|---|---|
-| DEBT-001 | Benoit | Nicolas | #2 | | 'DEBT-01_adjustments' | Open |
-| DEBT-002 | Benoit | Nicolas | | | | Open |
-| DEBT-003 | Nicolas | Benoit | | | | Open |
-| DEBT-004 | Benoit | Nicolas | | | | Open |
-| DEBT-005 | Nicolas | Benoit | | | | Open |
-| DEBT-006 | Benoit | Nicolas | | | | Open |
+| DEBT-001 | Benoit | Nicolas | #2 | | 'DEBT-01_adjustments' | Done |
+| DEBT-002 | Benoit | Nicolas | | | | In progress |
+| DEBT-003 | Nicolas | Benoit | | | | In progress |
+| DEBT-004 | Benoit | Nicolas | | | | In progress |
+| DEBT-005 | Nicolas | Benoit | | | | Done |
+| DEBT-006 | Benoit | Nicolas | | | | In progress |
 | DEBT-007 | Benoit | Nicolas | | | | Open |
-| DEBT-008 | Nicolas | Benoit | | | | Open |
+| DEBT-008 | Nicolas | Benoit | | | | In progress |
 | DEBT-009 | Nicolas | Benoit | | | | Open |
 | DEBT-010 | Nicolas | Benoit | | | | Open |
 | DEBT-011 | Nicolas | Benoit | | | | Open |
 | DEBT-012 | Nicolas | Benoit | | | | Open |
-| DEBT-013 | Nicolas | Benoit | | | | Open |
+| DEBT-013 | Nicolas | Benoit | | | | Done |
 | DEBT-014 | Benoit | Nicolas | | | | Open |
 | DEBT-015 | Nicolas | Benoit | | | | Open |
 | DEBT-016 | Benoit | Nicolas | | | | Open |
@@ -271,7 +272,7 @@ New Game+ (New Game+ requires New Game). This is a **proposal**, not a decision.
 | Date | Question | Decision | Who |
 |---|---|---|---|
 | | Final choice of the 4 missions | pending | Benoit, Nicolas |
-| | Test runner and CI tooling (Vitest, ESLint, which static analyser) | pending | Benoit, Nicolas |
+| | Test runner and CI tooling | Vitest, ESLint complexity rule, and jscpd are configured in CI; CI workflow run still pending verification | Benoit, Nicolas |
 | | Where the project lives in the repo (root vs subfolder) | pending | Benoit, Nicolas |
 
 ---
@@ -282,7 +283,7 @@ New Game+ (New Game+ requires New Game). This is a **proposal**, not a decision.
 |---|---|---|
 | 2026-11-20 | First version: codebase map, 20 debt items, baseline file-size measures, risk matrix attack plan, owners and reviewers per item, working agreement, feature proposal, decisions log | Benoit, Nicolas |
 | 2026-11-27 | DEBT-001 closed: README, .gitignore, .nvmrc, .npmrc, engines field | Benoit |
-| | | |
+| 2026-11-29 | Reviewed current code and updated statuses, assignments, plan, and metrics. DEBT-005 and DEBT-013 are done; DEBT-002, DEBT-003, DEBT-004, DEBT-006, and DEBT-008 are in progress. | Copilot |
 
 ### Before / after metrics (to complete)
 
