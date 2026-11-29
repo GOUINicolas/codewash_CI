@@ -1,3 +1,5 @@
+import { randomIndex } from './random';
+
 /**
  * Sound Manager Utility
  * Centralized sound management for the game including BGM shuffle, UI sounds, and mob sounds.
@@ -108,8 +110,8 @@ class BGMManager {
             return this.currentTrackIndex >= 0 ? this.currentTrackIndex : 0;
         }
         
-        const randomIndex = Math.floor(Math.random() * availableIndices.length);
-        return availableIndices[randomIndex];
+        const picked = randomIndex(availableIndices.length);
+        return availableIndices[picked];
     }
 
     play() {

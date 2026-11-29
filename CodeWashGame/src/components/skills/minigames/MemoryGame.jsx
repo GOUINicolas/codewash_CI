@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import SafeImage from '../../ui/SafeImage';
 import { BASE_ASSETS, DIFFICULTY_CONTENT, FRIENDLY_MOBS } from '../../../constants/gameData';
 import { getSfxVolume, playClick } from '../../../utils/soundManager';
+import { shuffle } from '../../../utils/random';
 
 const MemoryGame = ({ isBattling, difficulty, themeData, onComplete }) => {
     const [cards, setCards] = useState([]);
@@ -18,9 +19,9 @@ const MemoryGame = ({ isBattling, difficulty, themeData, onComplete }) => {
     useEffect(() => {
         if (isBattling && !sessionStartedRef.current) {
             sessionStartedRef.current = true;
-            const shuffledMobs = [...Object.keys(FRIENDLY_MOBS)].sort(() => Math.random() - 0.5);
+            const shuffledMobs = shuffle(Object.keys(FRIENDLY_MOBS));
             const selectedMobs = shuffledMobs.slice(0, memoryPairs);
-            const deck = [...selectedMobs, ...selectedMobs].sort(() => Math.random() - 0.5);
+            const deck = shuffle([...selectedMobs, ...selectedMobs]);
             setCards(deck.map((mobKey, i) => ({ id: i, color: mobKey, img: FRIENDLY_MOBS[mobKey] })));
             setFlippedIndices([]);
             setMatchedPairs([]);

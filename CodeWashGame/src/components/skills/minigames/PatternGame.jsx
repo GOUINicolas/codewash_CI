@@ -2,13 +2,14 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import SafeImage from '../../ui/SafeImage';
 import { BASE_ASSETS, DIFFICULTY_CONTENT } from '../../../constants/gameData';
 import { getSfxVolume, playClick } from '../../../utils/soundManager';
+import { pick } from '../../../utils/random';
 
 const MAX_TEMPO_DELAY = 800;
 const MIN_TEMPO_DELAY = 200;
 const AXOLOTL_NOTE_MAP = { Pink: 'c4', Cyan: 'd4', Gold: 'e4', Brown: 'f4', Blue: 'g4', Red: 'a4', Green: 'b4', Black: 'g5' };
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const lerp = (start, end, t) => start + (end - start) * clamp(t, 0, 1);
-const getRandomAxolotlColor = (colors) => colors[Math.floor(Math.random() * colors.length)];
+const getRandomAxolotlColor = (colors) => pick(colors);
 
 const getTempoDelays = (completedRounds, difficulty) => {
     const round = completedRounds + 1;
