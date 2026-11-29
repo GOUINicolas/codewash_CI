@@ -29,6 +29,7 @@ export default mergeConfig(
           'src/game/battle.js',
           'src/services/logger.js',
           'src/services/bugReport.js',
+          'src/services/assetLoader.js',
           'src/config/bugReport.js',
           'scripts/bug-report-receiver.mjs',
         ],

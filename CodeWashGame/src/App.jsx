@@ -23,6 +23,9 @@ import { todayISO } from './utils/clock';
 import { storage } from './services/storage';
 import { logger } from './services/logger';
 import ErrorNotice from './components/ui/ErrorNotice';
+import LoadingScreen from './components/ui/LoadingScreen';
+import { useLazyMount } from './hooks/useLazyMount';
+import { useStartupAssets } from './hooks/useStartupAssets';
 import {
     generateChallenge, getBattleDifficulty, getAuraForSkill as getBattleAura, getUnlockedBadges, getCarouselItems,
     withDifficulty, healBoss, applyDeathPenalty, applyParentPrivileges, incrementStat, recordDefeat,
@@ -192,8 +195,12 @@ const App = () => {
     const [challengeData, setChallengeData] = useState(null);
     const [lootBox, setLootBox] = useState(null); 
     const [isMenuOpen, setIsMenuOpen] = useState(false);
+    const isMenuMounted = useLazyMount(isMenuOpen);
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+    const isSettingsMounted = useLazyMount(isSettingsOpen);
     const [isCosmeticsOpen, setIsCosmeticsOpen] = useState(false);
+    // Drawers are mounted on first open, not at startup (DEBT-016)
+    const isCosmeticsMounted = useLazyMount(isCosmeticsOpen);
     const [isResetOpen, setIsResetOpen] = useState(false);
     const [isBugReportOpen, setIsBugReportOpen] = useState(false);
     const [isListening, setIsListening] = useState(false);
@@ -738,6 +745,11 @@ const App = () => {
     // Aura for the current mob encounter
     const getAuraForSkill = (skillConfig, userSkill) => getBattleAura(skillConfig.id, userSkill);
 
+
+    // Startup: preload only what the first screen shows, with a percentage (DEBT-016)
+    const startup = useStartupAssets(activeTheme, skills);
+    if (!startup.isLoaded) return <LoadingScreen percent={startup.percent} />;
+
     return (
         <div className="min-h-screen overflow-hidden relative flex flex-col bg-cover bg-center bg-no-repeat font-sans text-stone-100" style={containerStyle}>
             <GlobalStyles />
@@ -765,7 +777,7 @@ const App = () => {
             
             {/* Cosmetics drawer overlay - click to close */}
             <DrawerBackdrop isOpen={isCosmeticsOpen} onClick={() => { setIsCosmeticsOpen(false); playClick(); }} />
-            <CosmeticsDrawer 
+            {isCosmeticsMounted && <CosmeticsDrawer 
                 isOpen={isCosmeticsOpen} 
                 activeTheme={activeTheme} 
                 setActiveTheme={handleThemeChange}
@@ -775,11 +787,11 @@ const App = () => {
                 setBorderColor={setBorderColor}
                 unlockedBorders={unlockedBorders}
                 unlockedAchievements={unlockedAchievements}
-            />
+            />}
             
             {/* Settings drawer overlay - click to close */}
             <DrawerBackdrop isOpen={isSettingsOpen} onClick={() => { setIsSettingsOpen(false); playClick(); }} />
-            <SettingsDrawer 
+            {isSettingsMounted && <SettingsDrawer 
                 isOpen={isSettingsOpen} 
                 onReset={() => setIsResetOpen(true)} 
                 bgmVol={bgmVol} 
@@ -794,7 +806,7 @@ const App = () => {
                 parentStatus={parentStatus} 
                 onParentVerified={handleParentVerified} 
                 currentSkills={skills} 
-            />
+            />}
             <ResetModal isOpen={isResetOpen} onClose={() => setIsResetOpen(false)} onConfirm={handleReset} />
             <BugReportModal isOpen={isBugReportOpen} onClose={() => setIsBugReportOpen(false)} />
             
@@ -811,7 +823,7 @@ const App = () => {
             
             {/* Achievement drawer overlay - click to close */}
             <DrawerBackdrop isOpen={isMenuOpen} onClick={() => { setIsMenuOpen(false); playClick(); }} />
-            <MenuDrawer isOpen={isMenuOpen} skills={skills} stats={stats} />
+            {isMenuMounted && <MenuDrawer isOpen={isMenuOpen} skills={skills} stats={stats} />}
             
             {/* Bottom Right Bug Report Button */}
             <button 
