@@ -237,108 +237,90 @@ const rerollDefeatedMobs = (skillId, skill, encounterType) => {
     return next;
 };
 
+/** XP per hit and XP still owed when the mob dies (accounts for rounding). */
+const splitXP = (skill, hit) => {
+    const effectiveDamage = hit.isInstantDefeat ? skill.mobMaxHealth : hit.damage;
+    const xpPerHit = Math.floor(hit.totalXPReward / Math.ceil(skill.mobMaxHealth / effectiveDamage));
+    const hitsDealt = Math.ceil((skill.mobMaxHealth - skill.mobHealth) / effectiveDamage);
+    return { xpPerHit, remainingXP: hit.totalXPReward - hitsDealt * xpPerHit };
+};
+
+/** A level lost on death comes back with the next victory. Mutates `next`. */
+const restoreLostLevel = (next, events) => {
+    if (!next.lostLevel) return;
+    next.level += 1;
+    next.lostLevel = false;
+    next.recoveryDifficulty = null;
+    events.levelRestored = true;
+};
+
+/**
+ * Leaving a boss level (e.g. 20 -> 21) raises difficulty and awards a badge.
+ * Cleaning is exempt. Mutates `next`.
+ */
+const awardBossBadges = (skillId, next, oldLevel, events) => {
+    if (skillId === 'cleaning') return;
+    for (let lvl = oldLevel; lvl < next.level; lvl += 1) {
+        if (lvl % BOSS_LEVEL_INTERVAL !== 0 || lvl <= 0) continue;
+        const tier = Math.floor(lvl / BOSS_LEVEL_INTERVAL);
+        if (next.difficulty < MAX_DIFFICULTY) next.difficulty += 1;
+        if (next.earnedBadges.includes(tier) || tier > MAX_DIFFICULTY) continue;
+        next.earnedBadges.push(tier);
+        events.badgeLevels.push(lvl);
+    }
+};
+
+/** Level up when enough XP was gathered. Mutates `next`. */
+const applyLevelUp = (skillId, skill, next, events) => {
+    const xpToLevel = calculateXPToLevel(next.difficulty, next.level);
+    if (next.xp < xpToLevel) return;
+    const oldLevel = next.level;
+    next.level += Math.floor(next.xp / xpToLevel);
+    next.xp %= xpToLevel;
+    events.leveledUp = true;
+    awardBossBadges(skillId, next, oldLevel, events);
+    // New mob unless at (or just after) a boss level
+    if (next.level % BOSS_LEVEL_INTERVAL !== 0 && (next.level - 1) % BOSS_LEVEL_INTERVAL !== 0) {
+        next.currentMob = getRandomMob(skill.currentMob);
+    }
+};
+
 /**
  * Apply a correct answer to a skill.
  *
  * @param {string} skillId
  * @param {object} skill - current skill state
- * @param {object} hit - result of computeHit() (may be computed on an older
- *   snapshot of the skill, as the game did before)
+ * @param {object} hit - result of computeHit()
  * @returns {{ skill: object, events: {
  *   defeated: boolean, encounterType: string, levelRestored: boolean,
  *   leveledUp: boolean, badgeLevels: number[] } }}
  *   badgeLevels lists the boss levels whose badge was earned by this hit.
  */
 export const resolveHit = (skillId, skill, hit) => {
-    const { damage, actualDamage, isInstantDefeat, totalXPReward } = hit;
     const encounterType = getEncounterType(skill.level);
     const events = { defeated: false, encounterType, levelRestored: false, leveledUp: false, badgeLevels: [] };
+    const { xpPerHit, remainingXP } = splitXP(skill, hit);
+    const next = {
+        ...skill,
+        mobHealth: skill.mobHealth - hit.actualDamage,
+        difficulty: skill.difficulty || 1,
+        earnedBadges: [...(skill.earnedBadges || [])],
+    };
 
-    // Total XP for a mob is split evenly among the hits needed to defeat it
-    const effectiveDamage = isInstantDefeat ? skill.mobMaxHealth : damage;
-    const hitsToKill = Math.ceil(skill.mobMaxHealth / effectiveDamage);
-    const xpPerHit = Math.floor(totalXPReward / hitsToKill);
-
-    let mobHealth = skill.mobHealth - actualDamage;
-    if (mobHealth > 0) {
-        return {
-            skill: {
-                ...skill,
-                mobHealth,
-                xp: skill.xp + xpPerHit,
-                difficulty: skill.difficulty || 1,
-                earnedBadges: [...(skill.earnedBadges || [])],
-            },
-            events,
-        };
+    if (next.mobHealth > 0) {
+        next.xp = skill.xp + xpPerHit;
+        return { skill: next, events };
     }
 
-    // Mob defeated: award the XP not yet given (accounts for rounding)
     events.defeated = true;
-    const hitsDealt = Math.ceil((skill.mobMaxHealth - skill.mobHealth) / effectiveDamage);
-    let xp = skill.xp + (totalXPReward - hitsDealt * xpPerHit);
-    let level = skill.level;
-    let difficulty = skill.difficulty || 1;
-    const earnedBadges = [...(skill.earnedBadges || [])];
-    let { lostLevel, recoveryDifficulty, currentMob } = skill;
-
-    const rerolled = rerollDefeatedMobs(skillId, skill, encounterType);
-
-    // A level lost on death comes back with the next victory
-    if (lostLevel) {
-        level += 1;
-        lostLevel = false;
-        recoveryDifficulty = null;
-        events.levelRestored = true;
-    }
-
-    const xpToLevel = calculateXPToLevel(difficulty, level);
-    if (xp >= xpToLevel) {
-        const oldLevel = level;
-        level += Math.floor(xp / xpToLevel);
-        xp %= xpToLevel;
-        events.leveledUp = true;
-
-        // Leaving a boss level (e.g. 20 -> 21) raises difficulty and awards a
-        // badge. Cleaning is exempt.
-        if (skillId !== 'cleaning') {
-            for (let lvl = oldLevel; lvl < level; lvl += 1) {
-                if (lvl % BOSS_LEVEL_INTERVAL === 0 && lvl > 0) {
-                    const tier = Math.floor(lvl / BOSS_LEVEL_INTERVAL);
-                    if (difficulty < MAX_DIFFICULTY) difficulty += 1;
-                    if (!earnedBadges.includes(tier) && tier <= MAX_DIFFICULTY) {
-                        earnedBadges.push(tier);
-                        events.badgeLevels.push(lvl);
-                    }
-                }
-            }
-        }
-
-        // New mob unless at (or just after) a boss level
-        if (level % BOSS_LEVEL_INTERVAL !== 0 && (level - 1) % BOSS_LEVEL_INTERVAL !== 0) {
-            currentMob = getRandomMob(skill.currentMob);
-        }
-    }
+    next.xp = skill.xp + remainingXP;
+    Object.assign(next, rerollDefeatedMobs(skillId, skill, encounterType));
+    restoreLostLevel(next, events);
+    applyLevelUp(skillId, skill, next, events);
 
     // Spawn the next mob with fresh health
-    const mobMaxHealth = calculateMobHealth(difficulty);
-    mobHealth = mobMaxHealth;
-    if (level % BOSS_LEVEL_INTERVAL !== 0) currentMob = getRandomMob(skill.currentMob);
-
-    return {
-        skill: {
-            ...skill,
-            ...rerolled,
-            level,
-            xp,
-            currentMob,
-            difficulty,
-            earnedBadges,
-            mobHealth,
-            mobMaxHealth,
-            lostLevel,
-            recoveryDifficulty,
-        },
-        events,
-    };
+    next.mobMaxHealth = calculateMobHealth(next.difficulty);
+    next.mobHealth = next.mobMaxHealth;
+    if (next.level % BOSS_LEVEL_INTERVAL !== 0) next.currentMob = getRandomMob(skill.currentMob);
+    return { skill: next, events };
 };
