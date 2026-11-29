@@ -33,6 +33,8 @@ All notable changes to this project will be documented in this file.
 - Consolidated Math and Writing answer handling and hidden-input rendering into `useTypedAnswer.js` and `AnswerInput.jsx`.
 - Rendered dynamic icons with `React.createElement` in the cosmetics and menu drawers to satisfy `no-unused-vars`.
 - Removed the unused duplicate `MenuDrawer_old.jsx` file and trailing whitespace in `App.jsx` and `MobWithAura.jsx`.
+- Updated the Windows executable workflow to run only after successful main-branch CI and pinned its Node version to the project's minimum; DEBT-003 remains in progress pending workflow-run verification.
+- Updated `DEBT.md` with current item statuses, the reported coverage results, and remaining validation work.
 
 ### Validation
 
