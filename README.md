@@ -80,9 +80,31 @@ Then open the address shown in the terminal (usually http://localhost:5173).
 | `npm run build` | Build the web app into `dist/` |
 | `npm run preview` | Preview the production build |
 | `npm run lint` | Run ESLint |
+| `npm test` | Run the test suite once |
+| `npm run test:coverage` | Run the tests with a coverage report (`coverage/index.html`) |
 | `npm run electron:dev` | Run the desktop version |
 | `npm run electron:build` | Build the Windows `.exe` into `release/` |
 
+## Tests
+
+Tests use [Vitest](https://vitest.dev) and live next to the code they cover
+(`src/**/*.test.js`). Run them from `CodeWashGame/`:
+
+```bash
+npm test
+npm run test:coverage
+```
+
+The current suite is made of **characterization tests**: they freeze what the
+code does today so that refactors can be checked for regressions. If one fails
+after a change, behaviour changed: fix the change, or update the test on
+purpose and say why in the PR.
+
+Coverage is measured only on files listed in `vitest.config.js`
+(`coverage.include`). The run fails if coverage drops below the thresholds set
+there. When you add tests for a new file, add the file to that list in the same
+PR.
+
 ## Documentation
 
-See [`DEBT.md`]('DEBT.md) for the technical debt register.
+See [`DEBT.md`](DEBT.md) for the technical debt register.
