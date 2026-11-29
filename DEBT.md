@@ -7,7 +7,7 @@ added here as soon as it is discovered.
 - **Version:** 0.1 (before any refactoring)
 - **Team:** Benoit and Nicolas
 - **Baseline commit:** `<commit-hash-of-first-push>` (fill in)
-- **Last updated:** 2026-11-20
+- **Last updated:** 2026-11-29
 
 **Legend**
 
@@ -116,7 +116,7 @@ Other measures taken with `grep`:
 
 | Metric | Tool | Command | Baseline |
 |---|---|---|---|
-| Test coverage | Vitest + `@vitest/coverage-v8` | `npx vitest run --coverage` | 0% (no tests exist) |
+| Test coverage | Vitest + `@vitest/coverage-v8` | `npm run test:coverage` | 0% (no tests exist) |
 | Cyclomatic complexity | ESLint `complexity` rule (or `plato`) | `npx eslint . --rule '{"complexity":["warn",10]}'` | TBD |
 | Duplication | `jscpd` | `npx jscpd src --min-lines 5` | TBD |
 | Lint errors | ESLint | `npm run lint` | TBD |
@@ -131,7 +131,7 @@ Other measures taken with `grep`:
 | ID | Location | Smell or issue | Impact | Risk (I × L) | Effort | Priority | Status |
 |---|---|---|---|---|---|---|---|
 | DEBT-001 | repo root, `package-lock.json`, `README.md` | Setup is undocumented and fragile (see details) | 3 | 3 × 5 = 15 | S | P0 | Done |
-| DEBT-002 | whole repo | No tests, no coverage, no safety net | 5 | 5 × 5 = 25 | M | P0 | Open |
+| DEBT-002 | whole repo | No tests, no coverage, no safety net | 5 | 5 × 5 = 25 | M | P0 | Done |
 | DEBT-003 | `.github/workflows/build-exe.yml` | CI only builds the `.exe`: no lint, tests, coverage or static analysis, and it releases on every push to `main` | 4 | 4 × 5 = 20 | M | P0 | Open |
 | DEBT-004 | `App.jsx` (whole file) | God component: game logic, persistence, audio, speech and UI mixed (1,492 lines, about 31 `useState`) | 4 | 4 × 5 = 20 | L | P1 | Open |
 | DEBT-005 | `SkillCard.jsx` | Six mini-games in one file with 600+ character inline handlers (math, writing) | 4 | 4 × 4 = 16 | L | P1 | Open |
@@ -176,6 +176,22 @@ Other measures taken with `grep`:
      Judged unnecessary now that `engine-strict` reports version problems.
 - **Done when:** a newcomer goes from `git clone` to a running game in under
   10 minutes without asking a question. Checked on a fresh clone with Node 22.
+
+### DEBT-002: No tests, no coverage, no safety net
+
+- **Resolution:**
+  1. Vitest configured in `CodeWashGame/vitest.config.js` (reuses the Vite
+     config). `npm test` runs the suite, `npm run test:coverage` adds coverage.
+  2. Characterization tests freeze today's behaviour of the pure modules:
+     `gameUtils`, `achievementUtils`, `mobDisplayUtils`, `soundManager`
+     (170 tests). Randomness is controlled by mocking `Math.random` until
+     DEBT-007 makes it injectable; `Audio` is faked.
+  3. Quality gate: coverage thresholds (90% lines/statements/functions, 80%
+     branches) on the files listed in `coverage.include`. A file joins the
+     list in the same PR that adds its tests.
+  4. README documents how to run the tests and what to do when one fails.
+- **Residual debt:** `App.jsx` and the components have no tests. They become
+  testable once DEBT-007, DEBT-006 and DEBT-004 extract their logic.
 
 ---
 
@@ -230,7 +246,7 @@ before/after numbers in section 7.
 | ID | Owner | Reviewer | Issue | PR | Branch | Status |
 |---|---|---|---|---|---|---|
 | DEBT-001 | Benoit | Nicolas | #2 | | 'DEBT-01_adjustments' | Open |
-| DEBT-002 | Benoit | Nicolas | | | | Open |
+| DEBT-002 | Benoit | Nicolas | | | `DEBT-02_Safety-Net` | Done |
 | DEBT-003 | Nicolas | Benoit | | | | Open |
 | DEBT-004 | Benoit | Nicolas | | | | Open |
 | DEBT-005 | Nicolas | Benoit | | | | Open |
@@ -282,13 +298,14 @@ New Game+ (New Game+ requires New Game). This is a **proposal**, not a decision.
 |---|---|---|
 | 2026-11-20 | First version: codebase map, 20 debt items, baseline file-size measures, risk matrix attack plan, owners and reviewers per item, working agreement, feature proposal, decisions log | Benoit, Nicolas |
 | 2026-11-27 | DEBT-001 closed: README, .gitignore, .nvmrc, .npmrc, engines field | Benoit |
+| 2026-11-29 | DEBT-002 closed: Vitest suite (characterization tests for gameUtils, achievementUtils, mobDisplayUtils, soundManager), coverage thresholds, npm test scripts, README Tests section | Benoit |
 | | | |
 
 ### Before / after metrics (to complete)
 
 | Metric | Baseline | After phase 1 | After phase 2 | After phase 4 | Final |
 |---|---|---|---|---|---|
-| Test coverage | 0% | | | | |
+| Test coverage | 0% | 97.7% lines on the 4 tested utils (0% on components) | | | |
 | `App.jsx` lines | 1,492 | | | | |
 | `SkillCard.jsx` lines | 778 | | | | |
 | Max cyclomatic complexity | TBD | | | | |
