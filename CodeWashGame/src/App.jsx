@@ -23,6 +23,9 @@ import { todayISO } from './utils/clock';
 import { storage } from './services/storage';
 import { logger } from './services/logger';
 import ErrorNotice from './components/ui/ErrorNotice';
+import LoadingScreen from './components/ui/LoadingScreen';
+import { getCriticalAssets, preloadAll, loadAsset } from './services/assetLoader';
+import { useLazyMount } from './hooks/useLazyMount';
 import {
     generateChallenge, getBattleDifficulty, getAuraForSkill as getBattleAura, getUnlockedBadges, getCarouselItems,
     withDifficulty, healBoss, applyDeathPenalty, applyParentPrivileges, incrementStat, recordDefeat,
@@ -31,7 +34,7 @@ import {
 import { skillsFromSave, themeFromSave, statsFromSave, summarizeLevels, profileSummaryFromSave } from './utils/saveData';
 import { 
     BASE_ASSETS, THEME_CONFIG, SKILL_DATA, 
-    HOMOPHONES, DIFFICULTY_CONTENT, HOSTILE_MOBS, BOSS_MOBS, MINIBOSS_MOBS
+    HOMOPHONES, DIFFICULTY_CONTENT, HOSTILE_MOBS, BOSS_MOBS, MINIBOSS_MOBS, FRIENDLY_MOBS
 } from './constants/gameData';
 import { 
     getBGMManager, setSfxVolume, 
@@ -58,6 +61,10 @@ const BOSS_HEALING_ANIMATION_DURATION = 600;
 const speechLog = logger.scope('Speech');
 const battleLog = logger.scope('Battle');
 const fullscreenLog = logger.scope('Fullscreen');
+const loadingLog = logger.scope('Loading');
+
+// Image of a mob by name, whatever its category (for startup preloading)
+const ALL_MOB_IMAGES = { ...FRIENDLY_MOBS, ...HOSTILE_MOBS, ...MINIBOSS_MOBS, ...BOSS_MOBS };
 
 const App = () => {
     const [currentProfile, setCurrentProfile] = useState(() => storage.readCurrentProfile());
@@ -87,8 +94,12 @@ const App = () => {
     const [challengeData, setChallengeData] = useState(null);
     const [lootBox, setLootBox] = useState(null); 
     const [isMenuOpen, setIsMenuOpen] = useState(false);
+    const isMenuMounted = useLazyMount(isMenuOpen);
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
     const [isCosmeticsOpen, setIsCosmeticsOpen] = useState(false);
+    // Drawers are mounted on first open, not at startup (DEBT-016)
+    const isSettingsMounted = useLazyMount(isSettingsOpen);
+    const isCosmeticsMounted = useLazyMount(isCosmeticsOpen);
     const [isResetOpen, setIsResetOpen] = useState(false);
     const [isBugReportOpen, setIsBugReportOpen] = useState(false);
     const [isListening, setIsListening] = useState(false);
@@ -656,6 +667,30 @@ const App = () => {
     // Aura for the current mob encounter
     const getAuraForSkill = (skillConfig, userSkill) => getBattleAura(skillConfig.id, userSkill);
 
+
+    // Startup: preload only what the first screen shows, with a percentage (DEBT-016)
+    const [loadPercent, setLoadPercent] = useState(0);
+    const [isLoaded, setIsLoaded] = useState(false);
+    useEffect(() => {
+        let cancelled = false;
+        const mobImages = Object.values(skills).map(s => ALL_MOB_IMAGES[s.currentMob]);
+        const { images, sounds } = getCriticalAssets(activeTheme, mobImages);
+        const started = performance.now();
+        preloadAll([...images, ...sounds], {
+            load: loadAsset,
+            onProgress: (percent) => { if (!cancelled) setLoadPercent(percent); },
+        }).then(({ loaded, failed }) => {
+            if (cancelled) return;
+            if (failed.length > 0) loadingLog.warn('Some startup assets failed to load', failed);
+            loadingLog.info(`Startup assets ready: ${loaded.length} loaded in ${Math.round(performance.now() - started)} ms`);
+            setIsLoaded(true);
+        });
+        return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []); // Run once on mount: theme and mobs of the first screen
+
+    if (!isLoaded) return <LoadingScreen percent={loadPercent} />;
+
     return (
         <div className="min-h-screen overflow-hidden relative flex flex-col bg-cover bg-center bg-no-repeat font-sans text-stone-100" style={containerStyle}>
             <GlobalStyles />
@@ -688,7 +723,7 @@ const App = () => {
                     onClick={() => { setIsCosmeticsOpen(false); playClick(); }}
                 />
             )}
-            <CosmeticsDrawer 
+            {isCosmeticsMounted && <CosmeticsDrawer 
                 isOpen={isCosmeticsOpen} 
                 activeTheme={activeTheme} 
                 setActiveTheme={handleThemeChange}
@@ -698,7 +733,7 @@ const App = () => {
                 setBorderColor={setBorderColor}
                 unlockedBorders={unlockedBorders}
                 unlockedAchievements={unlockedAchievements}
-            />
+            />}
             
             {/* Settings drawer overlay - click to close */}
             {isSettingsOpen && (
@@ -707,7 +742,7 @@ const App = () => {
                     onClick={() => { setIsSettingsOpen(false); playClick(); }}
                 />
             )}
-            <SettingsDrawer 
+            {isSettingsMounted && <SettingsDrawer 
                 isOpen={isSettingsOpen} 
                 onReset={() => setIsResetOpen(true)} 
                 bgmVol={bgmVol} 
@@ -722,7 +757,7 @@ const App = () => {
                 parentStatus={parentStatus} 
                 onParentVerified={handleParentVerified} 
                 currentSkills={skills} 
-            />
+            />}
             <ResetModal isOpen={isResetOpen} onClose={() => setIsResetOpen(false)} onConfirm={handleReset} />
             <BugReportModal isOpen={isBugReportOpen} onClose={() => setIsBugReportOpen(false)} />
             
@@ -752,7 +787,7 @@ const App = () => {
                     onClick={() => { setIsMenuOpen(false); playClick(); }}
                 />
             )}
-            <MenuDrawer isOpen={isMenuOpen} skills={skills} stats={stats} />
+            {isMenuMounted && <MenuDrawer isOpen={isMenuOpen} skills={skills} stats={stats} />}
             
             {/* Bottom Right Bug Report Button */}
             <button 

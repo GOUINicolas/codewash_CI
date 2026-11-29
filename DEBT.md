@@ -145,7 +145,7 @@ Other measures taken with `grep`:
 | DEBT-013 | `components/drawers/MenuDrawer_old.jsx` | Dead code (231 lines), not imported anywhere | 1 | 1 × 5 = 5 | S | P3 | Open |
 | DEBT-014 | `components/modals/BugReportModal.jsx` | Stub: shows a message and does nothing | 3 | 3 × 5 = 15 | M | P2 | Done |
 | DEBT-015 | `components/ui/GlobalStyles.jsx` | 1,302 lines of CSS inside JSX, mixed with Tailwind | 2 | 2 × 3 = 6 | M | P3 | Open |
-| DEBT-016 | `public/assets/` | 242 MB of assets (201 MB of sound) with no loading strategy. Likely cause of the sluggish startup (to verify) | 4 | 4 × 5 = 20 | M | P1 | Open |
+| DEBT-016 | `public/assets/` | 242 MB of assets (201 MB of sound) with no loading strategy. Likely cause of the sluggish startup (to verify) | 4 | 4 × 5 = 20 | M | P1 | In progress |
 | DEBT-017 | `index.css`, `SkillCard.jsx`, `ProfileCard.jsx`, `App.jsx` | Runtime dependency on third-party hosts (Google Fonts, `transparenttextures.com`, `placehold.co`). Breaks offline and in the desktop app | 2 | 2 × 3 = 6 | S | P3 | Done |
 | DEBT-018 | `App.jsx` (about 28 `console.*` calls, `catch` blocks at lines 167 to 236, 990, 1077) | Errors are logged and swallowed: failures are silent for the player and impossible to report | 3 | 3 × 4 = 12 | M | P2 | Done |
 | DEBT-019 | `electron/main.cjs`, `package.json` | Desktop build is Windows-only with no way to check the packaged result in CI. Devtools disabled in production, which hides errors from support | 2 | 2 × 2 = 4 | S | P3 | Open |
@@ -317,6 +317,32 @@ Other measures taken with `grep`:
 - **Checked:** in the browser, no request leaves the local origin and
   `document.fonts.check('16px VT323')` is true.
 
+### DEBT-016: 242 MB of assets with no loading strategy
+
+- **Measured (the "to verify" part):** the first screen created 199 `<img>`
+  elements, 191 of them inside the three closed drawers, for 15 distinct
+  files (about 2 MB). The 191 MB of background music (6 WAV files) is
+  **not** downloaded at startup: `BGMManager` only creates the `Audio`
+  element when the first battle starts, and the browser streams it. So the
+  sound folder bloats the repository and the desktop package, but is not
+  what slows the menu down.
+- **Resolution:**
+  1. `services/assetLoader.js`: `getCriticalAssets()` lists what the first
+     screen needs (theme background and logo, skill icons, mobs on the
+     cards, three UI sounds); `preloadAll()` loads them in parallel with a
+     per-file timeout (8 s) so a missing file never blocks the game.
+  2. `components/ui/LoadingScreen.jsx` shows the percentage while they load.
+  3. `hooks/useLazyMount.js`: Menu, Settings and Cosmetics drawers are
+     mounted on first open. `<img>` elements at startup: 199 → 8.
+- **Residual debt (status stays In progress):**
+  - The BGM is 191 MB of uncompressed WAV (up to 48 MB per track).
+    Converting to OGG/MP3 (about 10× smaller) needs an encoder
+    (`ffmpeg -i calm1.wav -c:a libvorbis -q:a 4 calm1.ogg`) and an update of
+    `BGM_TRACKS` in `soundManager.js`. Not done here: no encoder available
+    in the current setup.
+  - Startup time before/after still has to be recorded with Lighthouse
+    (section 2.2) as part of the Performance mission.
+
 ---
 
 ## 4. Risk matrix
@@ -384,7 +410,7 @@ before/after numbers in section 7.
 | DEBT-013 | Nicolas | Benoit | | | | Open |
 | DEBT-014 | Benoit | Nicolas | | | `DEBT-14_Bug-Report` | Done |
 | DEBT-015 | Nicolas | Benoit | | | | Open |
-| DEBT-016 | Benoit | Nicolas | | | | Open |
+| DEBT-016 | Benoit | Nicolas | | | `DEBT-16_Asset-Loading` | In progress |
 | DEBT-017 | Benoit | Nicolas | | | `DEBT-17_Offline-Assets` | Done |
 | DEBT-018 | Benoit | Nicolas | | | `DEBT-18_Silent-Errors` | Done |
 | DEBT-019 | Nicolas | Benoit | | | | Open |
@@ -430,6 +456,7 @@ New Game+ (New Game+ requires New Game). This is a **proposal**, not a decision.
 | 2026-11-29 | DEBT-018 closed: services/logger.js replaces console.* (ring buffer for bug reports), ErrorNotice toast shows player-facing errors, ErrorBoundary and global handlers catch crashes | Benoit |
 | 2026-11-29 | DEBT-014 closed: working bug report (form, screenshots/files, logs, save, configurable endpoint + e-mail fallback, local receiver and end-to-end test) | Benoit |
 | 2026-11-29 | DEBT-017 closed: VT323 bundled via @fontsource, CSS textures replace transparenttextures.com, dead placehold.co fallback removed, offline guard test | Benoit |
+| 2026-11-29 | DEBT-016 partly closed: loading screen with percentage, only first-screen assets preloaded, drawers mounted on first open (img elements at startup 199 -> 8); WAV music size left as residual debt | Benoit |
 | | | |
 
 ### Before / after metrics (to complete)
