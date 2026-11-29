@@ -26,13 +26,6 @@ const MemoryGame = ({ isBattling, difficulty, themeData, onComplete }) => {
             setMatchedPairs([]);
             setIsProcessingMatch(false);
             setMismatchShake(false);
-        } else if (!isBattling) {
-            sessionStartedRef.current = false;
-            setCards([]);
-            setFlippedIndices([]);
-            setMatchedPairs([]);
-            setIsProcessingMatch(false);
-            setMismatchShake(false);
         }
     }, [isBattling, memoryPairs]);
 
