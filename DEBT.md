@@ -109,7 +109,7 @@ Other measures taken with `grep`:
 | Lines over 200 characters in `App.jsx` and `SkillCard.jsx` | 29 |
 | `useState` calls (`App.jsx` / `SkillCard.jsx` / all `src`) | 31 / 16 / 60 |
 | `useEffect` calls (all `src`) | 18 |
-| `console.*` calls in `App.jsx` | 28 |
+| `console.*` calls in `App.jsx` | 28 (0 after DEBT-018) |
 | `public/assets/` total size | about 242 MB (sounds about 201 MB, items 18 MB, mobs 18 MB) |
 
 ### 2.2 Metrics still to capture (fill in once `npm ci` works)
@@ -147,7 +147,7 @@ Other measures taken with `grep`:
 | DEBT-015 | `components/ui/GlobalStyles.jsx` | 1,302 lines of CSS inside JSX, mixed with Tailwind | 2 | 2 × 3 = 6 | M | P3 | Open |
 | DEBT-016 | `public/assets/` | 242 MB of assets (201 MB of sound) with no loading strategy. Likely cause of the sluggish startup (to verify) | 4 | 4 × 5 = 20 | M | P1 | Open |
 | DEBT-017 | `index.css`, `SkillCard.jsx`, `ProfileCard.jsx`, `App.jsx` | Runtime dependency on third-party hosts (Google Fonts, `transparenttextures.com`, `placehold.co`). Breaks offline and in the desktop app | 2 | 2 × 3 = 6 | S | P3 | Open |
-| DEBT-018 | `App.jsx` (about 28 `console.*` calls, `catch` blocks at lines 167 to 236, 990, 1077) | Errors are logged and swallowed: failures are silent for the player and impossible to report | 3 | 3 × 4 = 12 | M | P2 | Open |
+| DEBT-018 | `App.jsx` (about 28 `console.*` calls, `catch` blocks at lines 167 to 236, 990, 1077) | Errors are logged and swallowed: failures are silent for the player and impossible to report | 3 | 3 × 4 = 12 | M | P2 | Done |
 | DEBT-019 | `electron/main.cjs`, `package.json` | Desktop build is Windows-only with no way to check the packaged result in CI. Devtools disabled in production, which hides errors from support | 2 | 2 × 2 = 4 | S | P3 | Open |
 | DEBT-020 | `index.html`, `package.json` | Default `<title>eliott-rpg-game</title>`, references `/vite.svg`, package name `eliott-rpg-game`, version `0.0.0` | 1 | 1 × 5 = 5 | S | P3 | Open |
 
@@ -256,6 +256,26 @@ Other measures taken with `grep`:
   (carousel drag, overlays) are still in `App.jsx`. Next step: move them to
   hooks (`useSpeechRecognition`, `useCarousel`) once DEBT-008 lands.
 
+### DEBT-018: Errors logged and swallowed
+
+- **Resolution:**
+  1. `services/logger.js`: scoped logger (`logger.scope('Speech').warn(...)`)
+     replacing the 28 `console.*` calls of `App.jsx`. Debug output is only
+     printed in development. Every entry is kept in a 200-entry ring buffer
+     (`getEntries()`), which the bug report (DEBT-014) will attach.
+  2. Errors that matter to the player are logged with a user message and
+     shown by `components/ui/ErrorNotice.jsx`: microphone denied or broken,
+     speech not supported, fullscreen unavailable, progress not saved,
+     corrupted save reset. A notice raised during boot is replayed to the
+     first subscriber, so early storage errors are not lost.
+  3. `services/storage.js` reports through the logger by default.
+  4. `main.jsx` installs global `error` / `unhandledrejection` handlers and
+     wraps the app in `ErrorBoundary`: a render crash shows a reload screen
+     instead of a blank page.
+- **Checked:** in the browser, a corrupted `heroParentStatus_v1` now shows
+  "Some saved data was damaged and has been reset." and keeps progress.
+- **Metric:** `console.*` calls in `App.jsx`: 28 → 0.
+
 ---
 
 ## 4. Risk matrix
@@ -325,7 +345,7 @@ before/after numbers in section 7.
 | DEBT-015 | Nicolas | Benoit | | | | Open |
 | DEBT-016 | Benoit | Nicolas | | | | Open |
 | DEBT-017 | Benoit | Nicolas | | | | Open |
-| DEBT-018 | Benoit | Nicolas | | | | Open |
+| DEBT-018 | Benoit | Nicolas | | | `DEBT-18_Silent-Errors` | Done |
 | DEBT-019 | Nicolas | Benoit | | | | Open |
 | DEBT-020 | Nicolas | Benoit | | | | Open |
 
@@ -365,6 +385,7 @@ New Game+ (New Game+ requires New Game). This is a **proposal**, not a decision.
 | 2026-11-29 | DEBT-007 closed: injectable random source (utils/random.js) and clock (utils/clock.js), phantom delay extracted to phantomUtils, zero direct Math.random/Date.now left in game code | Benoit |
 | 2026-11-29 | DEBT-006 closed: services/storage.js owns every localStorage key, utils/saveData.js holds save defaults and migration; corrupted saves fall back to defaults instead of crashing | Benoit |
 | 2026-11-29 | DEBT-004 closed: battle, progression and stats rules extracted to game/battle.js (pure, 100% lines covered); App.jsx 1,302 -> 942 lines | Benoit |
+| 2026-11-29 | DEBT-018 closed: services/logger.js replaces console.* (ring buffer for bug reports), ErrorNotice toast shows player-facing errors, ErrorBoundary and global handlers catch crashes | Benoit |
 | | | |
 
 ### Before / after metrics (to complete)

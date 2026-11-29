@@ -21,6 +21,8 @@ import { getMobForSkill, getEncounterType } from './utils/gameUtils';
 import { random } from './utils/random';
 import { todayISO } from './utils/clock';
 import { storage } from './services/storage';
+import { logger } from './services/logger';
+import ErrorNotice from './components/ui/ErrorNotice';
 import {
     generateChallenge, getBattleDifficulty, getAuraForSkill as getBattleAura, getUnlockedBadges, getCarouselItems,
     withDifficulty, healBoss, applyDeathPenalty, applyParentPrivileges, incrementStat, recordDefeat,
@@ -52,6 +54,10 @@ const MIC_OFF_TEXT = "Mic Off";
 
 // Boss healing animation duration (ms)
 const BOSS_HEALING_ANIMATION_DURATION = 600;
+
+const speechLog = logger.scope('Speech');
+const battleLog = logger.scope('Battle');
+const fullscreenLog = logger.scope('Fullscreen');
 
 const App = () => {
     const [currentProfile, setCurrentProfile] = useState(() => storage.readCurrentProfile());
@@ -175,11 +181,11 @@ const App = () => {
     const toggleFullscreen = () => {
         if (!document.fullscreenElement) {
             document.documentElement.requestFullscreen().catch(err => {
-                console.warn('Failed to enter fullscreen:', err);
+                fullscreenLog.warn('Failed to enter fullscreen', err, 'Fullscreen is not available here.');
             });
         } else {
             document.exitFullscreen().catch(err => {
-                console.warn('Failed to exit fullscreen:', err);
+                fullscreenLog.warn('Failed to exit fullscreen', err);
             });
         }
         playClick();
@@ -422,7 +428,7 @@ const App = () => {
     };
 
     const endBattle = () => {
-        console.log('[Battle] Ending battle, cleaning up speech recognition');
+        battleLog.debug('Ending battle, cleaning up speech recognition');
         setBattlingSkillId(null);
         setBattleDifficulty(null);
         setChallengeData(null);
@@ -471,9 +477,9 @@ const App = () => {
         if (recognitionRef.current) {
             try {
                 recognitionRef.current.stop();
-                console.log('[Speech Recognition] Stopped');
+                speechLog.debug('Stopped');
             } catch (error) {
-                console.warn('[Speech Recognition] Error stopping:', error);
+                speechLog.warn('Error stopping', error);
             }
             recognitionRef.current = null;
         }
@@ -483,29 +489,29 @@ const App = () => {
 
     const startVoiceListener = (targetId) => {
         if (!window.webkitSpeechRecognition) {
-            console.warn('[Speech Recognition] Web Speech API not available');
+            speechLog.warn('Web Speech API not available');
             return;
         }
         
         // If recognition already exists and is active, don't reinitialize
         if (recognitionRef.current) {
-            console.log('[Speech Recognition] Already initialized, skipping');
+            speechLog.debug('Already initialized, skipping');
             return;
         }
         
-        console.log('[Speech Recognition] Initializing for skill:', targetId);
+        speechLog.debug('Initializing for skill', targetId);
         recognitionRef.current = new window.webkitSpeechRecognition();
         recognitionRef.current.lang = 'en-US';
         recognitionRef.current.continuous = true;
         
         recognitionRef.current.onstart = () => { 
-            console.log('[Speech Recognition] Started listening');
+            speechLog.debug('Started listening');
             setIsListening(true); 
             setSpokenText("Listening..."); 
         };
         
         recognitionRef.current.onend = () => {
-            console.log('[Speech Recognition] Ended');
+            speechLog.debug('Ended');
             setIsListening(false);
             // Auto-restart if still in Reading challenge
             // Note: battlingSkillId is intentionally checked from closure - if battle has ended
@@ -515,7 +521,7 @@ const App = () => {
                 setTimeout(() => {
                     // Double-check that we're still in reading challenge
                     if (battlingSkillId === 'reading') {
-                        console.log('[Speech Recognition] Auto-restarting');
+                        speechLog.debug('Auto-restarting');
                         recognitionRef.current = null; // Clear ref to allow restart
                         startVoiceListener(targetId);
                     }
@@ -526,31 +532,30 @@ const App = () => {
         };
         
         recognitionRef.current.onerror = (event) => {
-            console.error('[Speech Recognition] Error:', event.error);
             if (event.error === 'no-speech') {
-                console.log('[Speech Recognition] No speech detected, continuing...');
+                speechLog.debug('No speech detected, continuing...');
             } else if (event.error === 'not-allowed') {
-                console.error('[Speech Recognition] Microphone permission denied');
+                speechLog.error('Microphone permission denied', event.error, 'Microphone access was denied. Allow it in your browser to play Reading.');
                 setSpokenText("Mic permission denied");
                 setIsListening(false);
             } else {
-                console.error('[Speech Recognition] Error type:', event.error);
+                speechLog.error('Recognition error', event.error, 'Speech recognition stopped working. Try the mic button again.');
             }
         };
         
         recognitionRef.current.onresult = (e) => { 
             const t = e.results[e.results.length - 1][0].transcript.toUpperCase().replace(/[.,/#!$%^&*;:{}=\-_`~()]/g, ""); 
-            console.log('[Speech Recognition] Recognized text:', t);
+            speechLog.debug('Recognized text', t);
             setSpokenText(t); 
             // Use the ref to get the CURRENT challenge data
             const currentChallenge = challengeDataRef.current;
             if (currentChallenge && currentChallenge.type === 'reading') {
                 if (t === currentChallenge.answer || HOMOPHONES[currentChallenge.answer]?.includes(t)) {
-                    console.log('[Speech Recognition] Correct answer!');
+                    speechLog.debug('Correct answer!');
                     handleSuccessHit(targetId || battlingSkillId);
                 } else if (t && t.length >= MIN_SPOKEN_TEXT_LENGTH) {
                     // Wrong answer - trigger error feedback
-                    console.log('[Speech Recognition] Wrong answer');
+                    speechLog.debug('Wrong answer');
                     handleSuccessHit(targetId || battlingSkillId, 'WRONG');
                 }
             }
@@ -558,29 +563,29 @@ const App = () => {
         
         try {
             recognitionRef.current.start();
-            console.log('[Speech Recognition] Start command issued');
+            speechLog.debug('Start command issued');
         } catch (error) {
-            console.error('[Speech Recognition] Failed to start:', error);
+            speechLog.error('Failed to start', error, 'The microphone could not be started.');
         }
     };
 
     // Toggle mic on/off when mic button is clicked
     const toggleMicListener = (targetId) => {
-        console.log('[Mic Toggle] isListening:', isListening);
+        speechLog.debug('isListening', isListening);
         
         if (!window.webkitSpeechRecognition) {
-            console.warn('[Mic Toggle] Web Speech API not available');
+            speechLog.warn('Web Speech API not available', undefined, 'Speech recognition is not supported in this browser. Use Chrome or Edge.');
             setSpokenText("Mic not available");
             return;
         }
         
         // If currently listening, stop it
         if (recognitionRef.current && isListening) {
-            console.log('[Mic Toggle] Stopping recognition');
+            speechLog.debug('Stopping recognition');
             stopVoiceRecognition();
         } else {
             // If not listening, start it
-            console.log('[Mic Toggle] Starting recognition');
+            speechLog.debug('Starting recognition');
             startVoiceListener(targetId);
         }
     };
@@ -883,6 +888,9 @@ const App = () => {
             </main>
             {lootBox && <div className="fixed bottom-8 left-1/2 z-50 animate-toast w-full max-w-2xl pointer-events-none transform -translate-x-1/2"><div className="bg-black/80 border-4 border-yellow-500 rounded-full p-4 px-12 flex items-center justify-between shadow-[0_0_30px_rgba(255,215,0,0.6)] backdrop-blur-md mx-4"><div className="flex items-center gap-4"><div className="bg-yellow-500/20 p-3 rounded-full border-2 border-yellow-400"><Gift size={32} className="text-yellow-300 animate-bounce" /></div><div className="text-left"><h2 className="text-2xl text-yellow-400 font-bold leading-none mb-1">LEVEL {lootBox.level} REACHED!</h2><p className="text-stone-300 text-sm">{lootBox.skillName}</p></div></div><div className="text-right pl-8 border-l-2 border-stone-600 flex items-center gap-4"><SafeImage src={lootBox.img} alt="Badge" className="w-12 h-12 object-contain" /><div><p className="text-stone-400 text-xs uppercase tracking-wider">Unlocked</p><p className="text-2xl text-green-400 font-bold">{lootBox.item}</p></div></div></div></div>}
             
+            {/* Player-facing error messages (DEBT-018) */}
+            <ErrorNotice />
+
             {/* Achievement Toast */}
             {achievementToast && (
                 <AchievementToast 

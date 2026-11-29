@@ -27,6 +27,7 @@ export default mergeConfig(
           'src/utils/saveData.js',
           'src/services/storage.js',
           'src/game/battle.js',
+          'src/services/logger.js',
         ],
         // Quality gate: `vitest run --coverage` fails below these numbers.
         // Never lower them without a DEBT.md entry explaining why.

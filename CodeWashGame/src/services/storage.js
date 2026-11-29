@@ -10,6 +10,7 @@
  * storage disabled, quota exceeded) never throw: they fall back to defaults
  * and are reported through the `onError` hook so they are not silent.
  */
+import { logger } from './logger';
 
 export const STORAGE_KEYS = {
     profileSave: (profileId) => `heroSkills_v23_p${profileId}`,
@@ -28,8 +29,14 @@ export const DEFAULT_PARENT_STATUS = { 1: false, 2: false, 3: false };
 export const DEFAULT_BORDER_EFFECT = 'solid';
 export const DEFAULT_BORDER_COLOR = '#FFD700';
 
+const storageLog = logger.scope('Storage');
+
+// Default error handler: log, and tell the player when progress is at risk.
 const defaultOnError = (message, error) => {
-    console.warn(`[storage] ${message}`, error);
+    let userMessage;
+    if (message.startsWith('Could not write')) userMessage = 'Your progress could not be saved. Check that storage is not full or disabled.';
+    if (message.startsWith('Corrupted')) userMessage = 'Some saved data was damaged and has been reset.';
+    storageLog.error(message, error, userMessage);
 };
 
 /**
