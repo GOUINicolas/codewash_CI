@@ -31,50 +31,37 @@ export const getEncounterType = (level) => {
     return 'hostile';
 };
 
-export const getMobForSkill = (skillConfig, userSkill) => {
-    // Cleaning skill is exempt from miniboss cycles - uses original logic
-    if (skillConfig.id === 'cleaning') {
-            if (userSkill.level % 20 === 0) return 'Ender Chest';
-            if (userSkill.level % 5 === 0) return 'Shulker Box';
-            const standardChests = Object.keys(CHEST_BLOCKS).filter(k => !SPECIAL_CHESTS.includes(k));
-            return standardChests[(userSkill.level - 1) % standardChests.length];
-    }
-    // Memory skill: Return stored memoryMob to prevent random changes on re-render
-    if (skillConfig.id === 'memory') {
-        return userSkill.memoryMob || getRandomFriendlyMob();
-    }
-    
-    // Determine encounter type based on level cycle
-    const encounterType = getEncounterType(userSkill.level);
-    
-    if (encounterType === 'boss') {
-        // Return stored boss to prevent random changes on re-render
-        return userSkill.currentBoss || getRandomBoss();
-    }
-    
-    if (encounterType === 'miniboss') {
-        // Return stored miniboss to prevent random changes on re-render
-        return userSkill.currentMiniboss || getRandomMiniboss();
-    }
-    
-    // Combat skills (reading, math, writing, patterns) at hostile mob levels:
-    // Return stored mob to prevent random changes on re-render
+const getCleaningMob = (level) => {
+    if (level % 20 === 0) return 'Ender Chest';
+    if (level % 5 === 0) return 'Shulker Box';
+    const standardChests = Object.keys(CHEST_BLOCKS).filter(k => !SPECIAL_CHESTS.includes(k));
+    return standardChests[(level - 1) % standardChests.length];
+};
+
+const getCombatMobForEncounter = (skillId, userSkill, encounterType) => {
+    if (encounterType === 'boss') return userSkill.currentBoss || getRandomBoss();
+    if (encounterType === 'miniboss') return userSkill.currentMiniboss || getRandomMiniboss();
+
     const combatSkillMobs = {
-        'reading': userSkill.readingMob,
-        'math': userSkill.mathMob,
-        'writing': userSkill.writingMob,
-        'patterns': userSkill.patternMob
+        reading: userSkill.readingMob,
+        math: userSkill.mathMob,
+        writing: userSkill.writingMob,
+        patterns: userSkill.patternMob
     };
-    
-    if (skillConfig.id in combatSkillMobs) {
-        return combatSkillMobs[skillConfig.id] || getRandomMob(null);
+    if (skillId in combatSkillMobs) {
+        return combatSkillMobs[skillId] || getRandomMob(null);
     }
-    
-    // Fallback for any other skills
-    // Normal hostile mob
+
     const hostileMobKeys = Object.keys(HOSTILE_MOBS);
     const currentMobIsValid = userSkill.currentMob && hostileMobKeys.includes(userSkill.currentMob);
     return currentMobIsValid ? userSkill.currentMob : (hostileMobKeys.length > 0 ? pick(hostileMobKeys) : 'Zombie');
+};
+
+export const getMobForSkill = (skillConfig, userSkill) => {
+    if (skillConfig.id === 'cleaning') return getCleaningMob(userSkill.level);
+    if (skillConfig.id === 'memory') return userSkill.memoryMob || getRandomFriendlyMob();
+
+    return getCombatMobForEncounter(skillConfig.id, userSkill, getEncounterType(userSkill.level));
 };
 
 // ===== RPG Progression Utility Functions =====
@@ -181,6 +168,53 @@ export const getReadingWord = (difficulty) => {
 
 // ===== Math Problem Generation =====
 
+const generateStandardMathProblem = (config) => {
+    const operations = config.operations || ['+'];
+    const [minVal, maxVal] = config.range || [1, 9];
+    const operation = pick(operations);
+
+    let a, b, question, answer;
+
+    switch (operation) {
+        case '+':
+            a = randomInt(minVal, maxVal);
+            b = randomInt(minVal, maxVal);
+            question = `${a} + ${b} = ?`;
+            answer = (a + b).toString();
+            break;
+        case '-':
+            a = randomInt(minVal, maxVal);
+            b = randomIndex(a) + 1;
+            question = `${a} - ${b} = ?`;
+            answer = (a - b).toString();
+            break;
+        case '*': {
+            const [multMin, multMax] = config.multiplyRange || [1, 12];
+            a = randomInt(multMin, multMax);
+            b = randomInt(multMin, multMax);
+            question = `${a} × ${b} = ?`;
+            answer = (a * b).toString();
+            break;
+        }
+        case '/': {
+            const [divMin, divMax] = config.divisionRange || [1, 12];
+            b = randomInt(divMin, divMax);
+            const quotient = randomInt(1, 10);
+            a = b * quotient;
+            question = `${a} ÷ ${b} = ?`;
+            answer = quotient.toString();
+            break;
+        }
+        default:
+            a = randomInt(1, 9);
+            b = randomInt(1, 9);
+            question = `${a} + ${b} = ?`;
+            answer = (a + b).toString();
+    }
+
+    return { type: 'math', question, answer };
+};
+
 // Generate a math problem based on difficulty tier
 export const generateMathProblem = (difficulty) => {
     const config = DIFFICULTY_CONTENT.math[difficulty] || DIFFICULTY_CONTENT.math[1];
@@ -238,53 +272,7 @@ export const generateMathProblem = (difficulty) => {
         return { type: 'math', question: `${problem.question} = ?`, answer: problem.answer, isPemdas: true };
     }
     
-    // Difficulties 1-5: Standard operations
-    const operations = config.operations || ['+'];
-    const [minVal, maxVal] = config.range || [1, 9];
-    const operation = pick(operations);
-    
-    let a, b, question, answer;
-    
-    switch (operation) {
-        case '+':
-            a = randomInt(minVal, maxVal);
-            b = randomInt(minVal, maxVal);
-            question = `${a} + ${b} = ?`;
-            answer = (a + b).toString();
-            break;
-        case '-':
-            // Ensure positive result
-            a = randomInt(minVal, maxVal);
-            b = randomIndex(a) + 1; // b is always less than or equal to a
-            question = `${a} - ${b} = ?`;
-            answer = (a - b).toString();
-            break;
-        case '*': {
-            const [multMin, multMax] = config.multiplyRange || [1, 12];
-            a = randomInt(multMin, multMax);
-            b = randomInt(multMin, multMax);
-            question = `${a} × ${b} = ?`;
-            answer = (a * b).toString();
-            break;
-        }
-        case '/': {
-            // Ensure clean division
-            const [divMin, divMax] = config.divisionRange || [1, 12];
-            b = randomInt(divMin, divMax);
-            const quotient = randomInt(1, 10);
-            a = b * quotient;
-            question = `${a} ÷ ${b} = ?`;
-            answer = quotient.toString();
-            break;
-        }
-        default:
-            a = randomInt(1, 9);
-            b = randomInt(1, 9);
-            question = `${a} + ${b} = ?`;
-            answer = (a + b).toString();
-    }
-    
-    return { type: 'math', question, answer };
+    return generateStandardMathProblem(config);
 };
 
 // ===== Writing/Spelling Item Selection =====
