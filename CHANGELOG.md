@@ -15,6 +15,7 @@ All notable changes to this project will be documented in this file.
   - Cleaning
 - Added `SkillMinigame.jsx` as the dispatcher for rendering the active skill minigame.
 - Added Vitest coverage for encounter progression, difficulty and XP calculations, and skill mob selection in `CodeWashGame/src/utils/gameUtils.test.js`
+- Added tests confirming each theme's configured logo and memory-card image exists in `CodeWashGame/src/constants/gameData.test.js`.
 
 ### Changed
 
@@ -33,6 +34,7 @@ All notable changes to this project will be documented in this file.
 - Consolidated Math and Writing answer handling and hidden-input rendering into `useTypedAnswer.js` and `AnswerInput.jsx`.
 - Rendered dynamic icons with `React.createElement` in the cosmetics and menu drawers to satisfy `no-unused-vars`.
 - Removed the unused duplicate `MenuDrawer_old.jsx` file and trailing whitespace in `App.jsx` and `MobWithAura.jsx`.
+- Replaced missing K-Pop, Pokémon, and Spy theme logo/card-back paths with existing theme art.
 
 ### Validation
 

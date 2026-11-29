@@ -138,7 +138,7 @@ Other measures taken with `grep`:
 | DEBT-006 | `App.jsx` (`loadSkills`, lines 49 to 240), `PhantomEvent.jsx` | Persistence is ad hoc: about 29 raw `localStorage` calls, many keys, repeated migration code (`heroSkills_v23`), parsing errors only logged | 5 | 5 × 3 = 15 | M | P1 | Open |
 | DEBT-007 | `gameUtils.js`, `SkillCard.jsx`, `App.jsx` | Non-deterministic code: 34 `Math.random`, `Date.now`, and 28 `setTimeout` calls are not injectable, so tests would be flaky | 4 | 4 × 5 = 20 | M | P1 | Open |
 | DEBT-008 | `App.jsx` (speech code) | Speech recognition tied to `webkitSpeechRecognition` and to the component. Unsupported browsers (to verify) get no clear fallback | 3 | 3 × 3 = 9 | M | P2 | Open |
-| DEBT-009 | `constants/gameData.jsx` (`THEME_CONFIG`) | Themes reference files that do not exist: `kpop_memorycard.jpg`, `pokemon_memorycard.jpg`, `spy_memorycard.jpg`, `spy_logo.png` | 3 | 3 × 5 = 15 | S | P1 | Open |
+| DEBT-009 | `constants/gameData.jsx` (`THEME_CONFIG`) | Resolved: theme logo and memory-card references now point to existing files; covered by a file-existence test | 3 | 3 × 5 = 15 | S | P1 | Done |
 | DEBT-010 | `constants/gameData.jsx` (`THEME_CONFIG.spy`) | The `spy` theme uses `minecraft.png` as its background | 2 | 2 × 5 = 10 | S | P2 | Open |
 | DEBT-011 | `constants/gameData.jsx` | Themes only rename skills and bosses. Mobs, items, badges, sounds and mini-game images remain Minecraft-specific (`mobs: {}` for 3 of 4 themes). Hardcoded Minecraft names everywhere (`TNT`, `Netherite`, `Ender Dragon`...) | 3 | 3 × 5 = 15 | L | P2 | Open |
 | DEBT-012 | `constants/gameData.jsx`, `constants/assets.js` | Asset paths duplicated across two files, and `assets.js` contains placeholder paths that don't exist | 2 | 2 × 3 = 6 | S | P3 | Open |
@@ -203,7 +203,7 @@ Impact (rows) × likelihood (columns). Cells list debt IDs.
 |---|---|---|---|---|---|
 | **5** | | | DEBT-006 | | DEBT-002 |
 | **4** | | | | DEBT-005 | DEBT-003, DEBT-004, DEBT-007, DEBT-016 |
-| **3** | | | DEBT-008 | DEBT-018 | DEBT-001, DEBT-009, DEBT-011, DEBT-014 |
+| **3** | | | DEBT-008 | DEBT-018 | DEBT-001, DEBT-011, DEBT-014 |
 | **2** | | DEBT-019 | DEBT-012, DEBT-015, DEBT-017 | | DEBT-010 |
 | **1** | | | | | DEBT-013, DEBT-020 |
 
@@ -218,7 +218,7 @@ Order is driven by one rule: **we do not refactor what we cannot test.**
 | **0. Get running** | Anyone can install, launch and test | DEBT-001, DEBT-020 | Benoit (001), Nicolas (020) | Nothing else is possible without a reproducible setup |
 | **1. Safety net** | Tests, CI and gates before the first refactor is merged | DEBT-002, DEBT-003 | Benoit (002), Nicolas (003) | The subject requires it. The two items touch different files, so they run in parallel |
 | **2. Make it testable** | Inject randomness and time, extract pure logic | DEBT-007, then DEBT-006, then DEBT-004 | Benoit | `App.jsx` has one owner at a time. Storage is the highest-risk data (player progress) |
-| **3. Quick wins** | Remove dead code, fix broken assets | DEBT-013, DEBT-009, DEBT-010, DEBT-012 | Nicolas | Low effort, no `App.jsx` edits, makes the Themes work simpler |
+| **3. Quick wins** | Remove dead code, fix broken assets | DEBT-013, DEBT-009 (Done), DEBT-010, DEBT-012 | Nicolas | Low effort, no `App.jsx` edits, makes the Themes work simpler |
 | **4. Split the monoliths** | One module per mini-game, slimmer `App.jsx` | DEBT-005, DEBT-015, DEBT-008 | Nicolas (after Benoit's DEBT-004 is merged for 008) | Safe once logic is covered by tests. `SkillCard.jsx` is separate from `App.jsx`, so 005 can start in phase 2 |
 | **5. Features** | Deliver the 4 chosen missions | See section 6.3 | Split by feature | Each feature closes debt items on its way |
 | **6. Handover** | Measure again, update this register, write ADRs, changelog and runbook | all | Both | The register becomes the map of the residual debt |
@@ -253,7 +253,7 @@ before/after numbers in section 7.
 | DEBT-006 | Benoit | Nicolas | | | | Open |
 | DEBT-007 | Benoit | Nicolas | | | | Open |
 | DEBT-008 | Nicolas | Benoit | | | | Open |
-| DEBT-009 | Nicolas | Benoit | | | | Open |
+| DEBT-009 | Nicolas | Benoit | | | | Done |
 | DEBT-010 | Nicolas | Benoit | | | | Open |
 | DEBT-011 | Nicolas | Benoit | | | | Open |
 | DEBT-012 | Nicolas | Benoit | | | | Open |
@@ -299,6 +299,7 @@ New Game+ (New Game+ requires New Game). This is a **proposal**, not a decision.
 | 2026-11-20 | First version: codebase map, 20 debt items, baseline file-size measures, risk matrix attack plan, owners and reviewers per item, working agreement, feature proposal, decisions log | Benoit, Nicolas |
 | 2026-11-27 | DEBT-001 closed: README, .gitignore, .nvmrc, .npmrc, engines field | Benoit |
 | 2026-11-29 | DEBT-002 closed: Vitest suite (characterization tests for gameUtils, achievementUtils, mobDisplayUtils, soundManager), coverage thresholds, npm test scripts, README Tests section | Benoit |
+| 2026-11-29 | DEBT-009 closed: replaced missing theme logo/card-back paths with existing theme art and added asset existence tests | Nicolas |
 | | | |
 
 ### Before / after metrics (to complete)
