@@ -136,7 +136,7 @@ Other measures taken with `grep`:
 | DEBT-004 | `App.jsx` (whole file) | God component: game logic, persistence, audio, speech and UI mixed (1,492 lines, about 31 `useState`) | 4 | 4 × 5 = 20 | L | P1 | Open |
 | DEBT-005 | `SkillCard.jsx` | Six mini-games in one file with 600+ character inline handlers (math, writing) | 4 | 4 × 4 = 16 | L | P1 | Open |
 | DEBT-006 | `App.jsx` (`loadSkills`, lines 49 to 240), `PhantomEvent.jsx` | Persistence is ad hoc: about 29 raw `localStorage` calls, many keys, repeated migration code (`heroSkills_v23`), parsing errors only logged | 5 | 5 × 3 = 15 | M | P1 | Open |
-| DEBT-007 | `gameUtils.js`, `SkillCard.jsx`, `App.jsx` | Non-deterministic code: 34 `Math.random`, `Date.now`, and 28 `setTimeout` calls are not injectable, so tests would be flaky | 4 | 4 × 5 = 20 | M | P1 | Open |
+| DEBT-007 | `gameUtils.js`, `SkillCard.jsx`, `App.jsx` | Non-deterministic code: 34 `Math.random`, `Date.now`, and 28 `setTimeout` calls are not injectable, so tests would be flaky | 4 | 4 × 5 = 20 | M | P1 | Done |
 | DEBT-008 | `App.jsx` (speech code) | Speech recognition tied to `webkitSpeechRecognition` and to the component. Unsupported browsers (to verify) get no clear fallback | 3 | 3 × 3 = 9 | M | P2 | Open |
 | DEBT-009 | `constants/gameData.jsx` (`THEME_CONFIG`) | Themes reference files that do not exist: `kpop_memorycard.jpg`, `pokemon_memorycard.jpg`, `spy_memorycard.jpg`, `spy_logo.png` | 3 | 3 × 5 = 15 | S | P1 | Open |
 | DEBT-010 | `constants/gameData.jsx` (`THEME_CONFIG.spy`) | The `spy` theme uses `minecraft.png` as its background | 2 | 2 × 5 = 10 | S | P2 | Open |
@@ -192,6 +192,25 @@ Other measures taken with `grep`:
   4. README documents how to run the tests and what to do when one fails.
 - **Residual debt:** `App.jsx` and the components have no tests. They become
   testable once DEBT-007, DEBT-006 and DEBT-004 extract their logic.
+
+### DEBT-007: Non-deterministic code
+
+- **Resolution:**
+  1. `utils/random.js`: one injectable random source (`random`, `randomInt`,
+     `randomIndex`, `pick`, `shuffle`) with `setRandomSource()` /
+     `resetRandomSource()` and a seeded generator (`createSeededRandom`).
+     Helpers keep the old formulas, so a given random value gives the same
+     result as before (characterization tests unchanged and green).
+  2. `utils/clock.js`: injectable clock (`now`, `todayISO`, `setClock`).
+  3. All 34 `Math.random` and the `Date.now` / `new Date()` calls in
+     `gameUtils`, `mobDisplayUtils`, `soundManager`, `achievementUtils`,
+     `SkillCard`, `PhantomEvent` and `App` go through these modules.
+     `grep -rn "Math.random\|Date.now()" src` only matches the two modules.
+  4. Phantom spawn delay extracted to `utils/phantomUtils.js`
+     (`computeSpawnDelay`), a pure function with tests.
+- **Decision:** the 28 `setTimeout` calls are not wrapped. They live inside
+  React effects and handlers, and Vitest fake timers (`vi.useFakeTimers()`)
+  control them without changing production code.
 
 ---
 
@@ -251,7 +270,7 @@ before/after numbers in section 7.
 | DEBT-004 | Benoit | Nicolas | | | | Open |
 | DEBT-005 | Nicolas | Benoit | | | | Open |
 | DEBT-006 | Benoit | Nicolas | | | | Open |
-| DEBT-007 | Benoit | Nicolas | | | | Open |
+| DEBT-007 | Benoit | Nicolas | | | `DEBT-07_Inject-Random` | Done |
 | DEBT-008 | Nicolas | Benoit | | | | Open |
 | DEBT-009 | Nicolas | Benoit | | | | Open |
 | DEBT-010 | Nicolas | Benoit | | | | Open |
@@ -299,6 +318,7 @@ New Game+ (New Game+ requires New Game). This is a **proposal**, not a decision.
 | 2026-11-20 | First version: codebase map, 20 debt items, baseline file-size measures, risk matrix attack plan, owners and reviewers per item, working agreement, feature proposal, decisions log | Benoit, Nicolas |
 | 2026-11-27 | DEBT-001 closed: README, .gitignore, .nvmrc, .npmrc, engines field | Benoit |
 | 2026-11-29 | DEBT-002 closed: Vitest suite (characterization tests for gameUtils, achievementUtils, mobDisplayUtils, soundManager), coverage thresholds, npm test scripts, README Tests section | Benoit |
+| 2026-11-29 | DEBT-007 closed: injectable random source (utils/random.js) and clock (utils/clock.js), phantom delay extracted to phantomUtils, zero direct Math.random/Date.now left in game code | Benoit |
 | | | |
 
 ### Before / after metrics (to complete)

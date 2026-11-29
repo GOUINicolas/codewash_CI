@@ -19,6 +19,8 @@ import AchievementToast from './components/ui/AchievementToast';
 // Utils & Constants
 import { getRandomMob, getRandomFriendlyMob, getRandomMiniboss, getRandomBoss, getMobForSkill, getEncounterType, generateMathProblem, getReadingWord, getWordForDifficulty, calculateDamage, calculateMobHealth, calculateXPReward, calculateXPToLevel } from './utils/gameUtils';
 import { getRandomAura } from './utils/mobDisplayUtils';
+import { random } from './utils/random';
+import { todayISO } from './utils/clock';
 import { 
     BASE_ASSETS, THEME_CONFIG, SKILL_DATA, 
     HOMOPHONES, DIFFICULTY_CONTENT, HOSTILE_MOBS, BOSS_MOBS, MINIBOSS_MOBS
@@ -552,7 +554,7 @@ const App = () => {
         // Show damage numbers and play sounds
         if (skillConfig.id !== 'memory') {
             const id = ++damageIdRef.current;
-            setDamageNumbers(prev => [...prev, { id, skillId, val: actualDamage, x: Math.random() * 100 - 50, y: Math.random() * 50 - 25 }]);
+            setDamageNumbers(prev => [...prev, { id, skillId, val: actualDamage, x: random() * 100 - 50, y: random() * 50 - 25 }]);
             setTimeout(() => setDamageNumbers(prev => prev.filter(n => n.id !== id)), 800);
             
             // Play mob hurt or death sound based on if mob is defeated
@@ -1114,7 +1116,7 @@ const App = () => {
         if (loginTrackedRef.current) return; // Skip if already tracked
         loginTrackedRef.current = true;
         
-        const today = new Date().toISOString().split('T')[0]; // YYYY-MM-DD format
+        const today = todayISO(); // YYYY-MM-DD format
         const currentDates = stats.loginDates || [];
         // Only set if today's date is not already recorded
         if (!currentDates.includes(today)) {

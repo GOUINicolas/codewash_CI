@@ -21,6 +21,9 @@ export default mergeConfig(
           'src/utils/achievementUtils.js',
           'src/utils/mobDisplayUtils.js',
           'src/utils/soundManager.js',
+          'src/utils/random.js',
+          'src/utils/clock.js',
+          'src/utils/phantomUtils.js',
         ],
         // Quality gate: `vitest run --coverage` fails below these numbers.
         // Never lower them without a DEBT.md entry explaining why.

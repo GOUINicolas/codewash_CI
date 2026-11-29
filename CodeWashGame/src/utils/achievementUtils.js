@@ -1,4 +1,5 @@
 import { ACHIEVEMENTS } from '../constants/achievements';
+import { todayISO } from './clock';
 
 /**
  * Achievement Utilities
@@ -187,7 +188,7 @@ export const addUniqueToArray = (arr, value) => {
  * @returns {array} - Updated login dates
  */
 export const recordLoginDate = (loginDates) => {
-    const today = new Date().toISOString().split('T')[0]; // YYYY-MM-DD format
+    const today = todayISO(); // YYYY-MM-DD format
     if (!loginDates.includes(today)) {
         return [...loginDates, today];
     }
