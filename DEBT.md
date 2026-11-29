@@ -146,7 +146,7 @@ Other measures taken with `grep`:
 | DEBT-014 | `components/modals/BugReportModal.jsx` | Stub: shows a message and does nothing | 3 | 3 × 5 = 15 | M | P2 | Done |
 | DEBT-015 | `components/ui/GlobalStyles.jsx` | 1,302 lines of CSS inside JSX, mixed with Tailwind | 2 | 2 × 3 = 6 | M | P3 | Open |
 | DEBT-016 | `public/assets/` | 242 MB of assets (201 MB of sound) with no loading strategy. Likely cause of the sluggish startup (to verify) | 4 | 4 × 5 = 20 | M | P1 | Open |
-| DEBT-017 | `index.css`, `SkillCard.jsx`, `ProfileCard.jsx`, `App.jsx` | Runtime dependency on third-party hosts (Google Fonts, `transparenttextures.com`, `placehold.co`). Breaks offline and in the desktop app | 2 | 2 × 3 = 6 | S | P3 | Open |
+| DEBT-017 | `index.css`, `SkillCard.jsx`, `ProfileCard.jsx`, `App.jsx` | Runtime dependency on third-party hosts (Google Fonts, `transparenttextures.com`, `placehold.co`). Breaks offline and in the desktop app | 2 | 2 × 3 = 6 | S | P3 | Done |
 | DEBT-018 | `App.jsx` (about 28 `console.*` calls, `catch` blocks at lines 167 to 236, 990, 1077) | Errors are logged and swallowed: failures are silent for the player and impossible to report | 3 | 3 × 4 = 12 | M | P2 | Done |
 | DEBT-019 | `electron/main.cjs`, `package.json` | Desktop build is Windows-only with no way to check the packaged result in CI. Devtools disabled in production, which hides errors from support | 2 | 2 × 2 = 4 | S | P3 | Open |
 | DEBT-020 | `index.html`, `package.json` | Default `<title>eliott-rpg-game</title>`, references `/vite.svg`, package name `eliott-rpg-game`, version `0.0.0` | 1 | 1 × 5 = 5 | S | P3 | Open |
@@ -299,6 +299,24 @@ Other measures taken with `grep`:
 - **Residual debt:** no in-game screenshot capture (the player attaches image
   files); no production receiver is chosen yet (team decision, see 6.4).
 
+### DEBT-017: Runtime dependency on third-party hosts
+
+- **Resolution:**
+  1. Font: `@fontsource/vt323` is imported in `main.jsx`; Vite bundles the
+     font files into `dist/`, so the web build and the Electron app use the
+     same font offline. Both Google Fonts `@import`s removed
+     (`index.css`, `GlobalStyles.jsx`).
+  2. Textures: the `transparenttextures.com` images in `SkillCard.jsx` and
+     `ProfileCard.jsx` became CSS gradients (`.texture-cubes`,
+     `.texture-diamonds` in `index.css`).
+  3. `placehold.co`: the `fallbackSrc` prop passed to `SafeImage` in
+     `App.jsx` was never read by the component (dead code), removed.
+     `SafeImage` already shows a local placeholder on error.
+  4. Guard: `src/offline.test.js` fails if a source file loads anything from
+     a remote host again.
+- **Checked:** in the browser, no request leaves the local origin and
+  `document.fonts.check('16px VT323')` is true.
+
 ---
 
 ## 4. Risk matrix
@@ -367,7 +385,7 @@ before/after numbers in section 7.
 | DEBT-014 | Benoit | Nicolas | | | `DEBT-14_Bug-Report` | Done |
 | DEBT-015 | Nicolas | Benoit | | | | Open |
 | DEBT-016 | Benoit | Nicolas | | | | Open |
-| DEBT-017 | Benoit | Nicolas | | | | Open |
+| DEBT-017 | Benoit | Nicolas | | | `DEBT-17_Offline-Assets` | Done |
 | DEBT-018 | Benoit | Nicolas | | | `DEBT-18_Silent-Errors` | Done |
 | DEBT-019 | Nicolas | Benoit | | | | Open |
 | DEBT-020 | Nicolas | Benoit | | | | Open |
@@ -411,6 +429,7 @@ New Game+ (New Game+ requires New Game). This is a **proposal**, not a decision.
 | 2026-11-29 | DEBT-004 closed: battle, progression and stats rules extracted to game/battle.js (pure, 100% lines covered); App.jsx 1,302 -> 942 lines | Benoit |
 | 2026-11-29 | DEBT-018 closed: services/logger.js replaces console.* (ring buffer for bug reports), ErrorNotice toast shows player-facing errors, ErrorBoundary and global handlers catch crashes | Benoit |
 | 2026-11-29 | DEBT-014 closed: working bug report (form, screenshots/files, logs, save, configurable endpoint + e-mail fallback, local receiver and end-to-end test) | Benoit |
+| 2026-11-29 | DEBT-017 closed: VT323 bundled via @fontsource, CSS textures replace transparenttextures.com, dead placehold.co fallback removed, offline guard test | Benoit |
 | | | |
 
 ### Before / after metrics (to complete)
