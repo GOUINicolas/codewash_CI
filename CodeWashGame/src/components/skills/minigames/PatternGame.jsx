@@ -8,6 +8,7 @@ const MIN_TEMPO_DELAY = 200;
 const AXOLOTL_NOTE_MAP = { Pink: 'c4', Cyan: 'd4', Gold: 'e4', Brown: 'f4', Blue: 'g4', Red: 'a4', Green: 'b4', Black: 'g5' };
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const lerp = (start, end, t) => start + (end - start) * clamp(t, 0, 1);
+const getRandomAxolotlColor = (colors) => colors[Math.floor(Math.random() * colors.length)];
 
 const getTempoDelays = (completedRounds, difficulty) => {
     const round = completedRounds + 1;
@@ -63,7 +64,7 @@ const PatternGame = ({ isBattling, difficulty, onComplete }) => {
     }, [difficulty, playAxolotlNote]);
 
     const startGame = useCallback(() => {
-        const firstColor = axolotlColors[Math.floor(Math.random() * axolotlColors.length)];
+        const firstColor = getRandomAxolotlColor(axolotlColors);
         const newSequence = [firstColor];
         setSequence(newSequence);
         setPlayerIndex(0);
@@ -76,14 +77,6 @@ const PatternGame = ({ isBattling, difficulty, onComplete }) => {
         if (isBattling && !sessionStartedRef.current) {
             sessionStartedRef.current = true;
             startGame();
-        } else if (!isBattling) {
-            sessionStartedRef.current = false;
-            setSequence([]);
-            setPlayerIndex(0);
-            setIsShowingSequence(false);
-            setCompletedRounds(0);
-            setLitAxolotl(null);
-            setGameActive(false);
         }
     }, [isBattling, startGame]);
 
@@ -103,9 +96,9 @@ const PatternGame = ({ isBattling, difficulty, onComplete }) => {
                 let newSequence;
                 if (shouldResetSequence) {
                     newSequence = [];
-                    for (let i = 0; i < sequence.length + 1; i++) newSequence.push(axolotlColors[Math.floor(Math.random() * axolotlColors.length)]);
+                    for (let i = 0; i < sequence.length + 1; i++) newSequence.push(getRandomAxolotlColor(axolotlColors));
                 } else {
-                    newSequence = [...sequence, axolotlColors[Math.floor(Math.random() * axolotlColors.length)]];
+                    newSequence = [...sequence, getRandomAxolotlColor(axolotlColors)];
                 }
                 setSequence(newSequence);
                 setPlayerIndex(0);

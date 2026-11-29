@@ -241,7 +241,14 @@ const App = () => {
 
     const [skills, setSkills] = useState(() => loadSkills(currentProfile));
     const [activeTheme, setActiveTheme] = useState(() => loadTheme(currentProfile));
-    const [stats, setStats] = useState(() => loadStats(currentProfile));
+    const [stats, setStats] = useState(() => {
+        const loaded = loadStats(currentProfile);
+        const today = new Date().toISOString().split('T')[0];
+        const dates = loaded.loginDates || [];
+        return dates.includes(today)
+            ? loaded
+            : { ...loaded, loginDates: [...dates, today] };
+    });
     const [achievementToast, setAchievementToast] = useState(null);
     const [battlingSkillId, setBattlingSkillId] = useState(null);
     const [battleDifficulty, setBattleDifficulty] = useState(null); // Track battle's starting difficulty for consistent challenge generation
@@ -265,7 +272,6 @@ const App = () => {
     const recognitionRef = useRef(null);
     const challengeDataRef = useRef(null);
     const damageIdRef = useRef(0); // Counter for generating unique damage number IDs
-    const loginTrackedRef = useRef(false); // Track if we've already recorded today's login
     const [bgmVol, setBgmVol] = useState(0.3);
     const [sfxVol, setSfxVolState] = useState(0.5);
     const bgmManager = useRef(getBGMManager());
@@ -821,7 +827,7 @@ const App = () => {
     };
     
     // Wrapper for setActiveTheme to track theme changes
-    const handleThemeChange = useCallback((newTheme) => {
+    const handleThemeChange = (newTheme) => {
         if (newTheme !== activeTheme) {
             setActiveTheme(newTheme);
             setStats(prevStats => {
@@ -838,7 +844,7 @@ const App = () => {
                 return newStats;
             });
         }
-    }, [activeTheme, skills, checkAchievements]);
+    };
     
     // Wrapper for setSelectedBorder to track border changes
     const handleBorderChange = useCallback((newBorder) => {
@@ -1109,22 +1115,7 @@ const App = () => {
         }
     }, [achievementToast]);
     
-    // Track login date (once per day)
-    useEffect(() => {
-        if (loginTrackedRef.current) return; // Skip if already tracked
-        loginTrackedRef.current = true;
-        
-        const today = new Date().toISOString().split('T')[0]; // YYYY-MM-DD format
-        const currentDates = stats.loginDates || [];
-        // Only set if today's date is not already recorded
-        if (!currentDates.includes(today)) {
-            setStats(prev => ({
-                ...prev,
-                loginDates: [...(prev.loginDates || []), today]
-            }));
-        }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []); // Run once on mount, guarded by loginTrackedRef
+    // Login date is recorded during initial stats state initialization
     
     const getVisibleItems = () => {
         const items = [];

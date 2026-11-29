@@ -1,13 +1,12 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { getSfxVolume } from '../../../utils/soundManager';
 import { BASE_ASSETS } from '../../../constants/gameData';
 
 const MathGame = ({ challenge, onComplete }) => {
-    const [input, setInput] = useState('');
+    const [inputState, setInputState] = useState({ challenge, value: '' });
     const [isWrong, setIsWrong] = useState(false);
     const inputRef = useRef(null);
-
-    useEffect(() => { setInput(''); }, [challenge]);
+    const input = inputState.challenge === challenge ? inputState.value : '';
 
     const playMismatch = () => {
         const audio = new Audio(BASE_ASSETS.audio.mismatch);
@@ -17,17 +16,17 @@ const MathGame = ({ challenge, onComplete }) => {
 
     const handleChange = (event) => {
         const value = event.target.value.replace(/[^0-9-]/g, '');
-        setInput(value);
+        setInputState({ challenge, value });
         if (value === String(challenge?.answer)) {
             onComplete(value);
-            setInput('');
+            setInputState({ challenge, value: '' });
         } else if (value.length === String(challenge?.answer).length) {
             setIsWrong(true);
             playMismatch();
             onComplete('WRONG');
             setTimeout(() => {
                 setIsWrong(false);
-                setInput('');
+                setInputState({ challenge, value: '' });
                 setTimeout(() => inputRef.current?.focus(), 10);
             }, 500);
         }

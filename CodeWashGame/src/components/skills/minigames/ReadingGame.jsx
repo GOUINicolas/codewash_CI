@@ -7,19 +7,26 @@ const MIN_SPOKEN_TEXT_LENGTH = 2;
 const ReadingGame = ({ challenge, isBattling, isListening, spokenText, onMicClick, onComplete }) => {
     const [isWrong, setIsWrong] = useState(false);
     const previousSpokenTextRef = useRef('');
+    const wrongTimeoutRef = useRef(null);
+
+    useEffect(() => () => clearTimeout(wrongTimeoutRef.current), []);
 
     useEffect(() => {
         if (isBattling && spokenText && spokenText !== 'Listening...' && spokenText !== 'Mic Off') {
             if (spokenText !== previousSpokenTextRef.current) {
+                previousSpokenTextRef.current = spokenText;
                 if (challenge?.answer) {
                     const homophones = HOMOPHONES[challenge.answer];
                     const isCorrect = spokenText === challenge.answer || (homophones && homophones.includes(spokenText));
                     if (!isCorrect && spokenText.length >= MIN_SPOKEN_TEXT_LENGTH) {
-                        setIsWrong(true);
-                        setTimeout(() => setIsWrong(false), 500);
+                        const showWrongTimeout = setTimeout(() => {
+                            setIsWrong(true);
+                            clearTimeout(wrongTimeoutRef.current);
+                            wrongTimeoutRef.current = setTimeout(() => setIsWrong(false), 500);
+                        }, 0);
+                        return () => clearTimeout(showWrongTimeout);
                     }
                 }
-                previousSpokenTextRef.current = spokenText;
             }
         }
     }, [spokenText, isBattling, challenge?.answer]);

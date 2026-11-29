@@ -1,14 +1,13 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import SafeImage from '../../ui/SafeImage';
 import { BASE_ASSETS } from '../../../constants/gameData';
 import { getSfxVolume } from '../../../utils/soundManager';
 
 const WritingGame = ({ challenge, onComplete }) => {
-    const [input, setInput] = useState('');
+    const [inputState, setInputState] = useState({ challenge, value: '' });
     const [isWrong, setIsWrong] = useState(false);
     const inputRef = useRef(null);
-
-    useEffect(() => { setInput(''); }, [challenge]);
+    const input = inputState.challenge === challenge ? inputState.value : '';
 
     const playMismatch = () => {
         const audio = new Audio(BASE_ASSETS.audio.mismatch);
@@ -20,16 +19,16 @@ const WritingGame = ({ challenge, onComplete }) => {
 
     const handleChange = (event) => {
         const value = event.target.value.toUpperCase().replace(/\s/g, '');
-        setInput(value);
+        setInputState({ challenge, value });
         if (value === answerNoSpaces) {
             onComplete(value);
-            setInput('');
+            setInputState({ challenge, value: '' });
         } else if (value.length === answerNoSpaces.length) {
             setIsWrong(true);
             playMismatch();
             setTimeout(() => {
                 setIsWrong(false);
-                setInput('');
+                setInputState({ challenge, value: '' });
                 setTimeout(() => inputRef.current?.focus(), 10);
             }, 500);
         }
