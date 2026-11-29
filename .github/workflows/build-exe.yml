@@ -1,34 +1,43 @@
 name: Build Windows EXE
 
 on:
-  push:
+  workflow_run:
+    workflows:
+      - CI
+    types:
+      - completed
     branches:
       - main
-  workflow_dispatch:
 
 jobs:
   build:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main'
     runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: CodeWashGame
     
     permissions:
-      contents: write  # Required for creating releases and uploading assets
-      actions: read    # Required for workflow runs
+      contents: write
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22.12.0'
           cache: 'npm'
+          cache-dependency-path: CodeWashGame/package-lock.json
 
       - name: Install dependencies
         run: npm ci
-
-      - name: Build Vite project
-        run: npm run build
 
       - name: Build Electron app
         run: npm run electron:build
@@ -37,11 +46,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: LevelUpRPG-Windows-Portable
-          path: release/LevelUpRPG-Portable.exe
+          path: CodeWashGame/release/LevelUpRPG-Portable.exe
           if-no-files-found: error
 
       - name: Create Release (on main branch push)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v1
         with:
           tag_name: v${{ github.run_number }}
@@ -62,7 +70,7 @@ jobs:
             1. Download `LevelUpRPG-Portable.exe`
             2. Double-click to launch
             3. Have fun!
-          files: release/LevelUpRPG-Portable.exe
+          files: CodeWashGame/release/LevelUpRPG-Portable.exe
           draft: false
           prerelease: false
         env:
